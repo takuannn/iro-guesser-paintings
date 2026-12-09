@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Iro-Guesser -名画編-</title>
+  <meta name="description" content="モノトーンの名画から元の色を当てるカラーチャレンジ「Iro-Guesser -名画編-」" />
+  <link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body>
+  <div class="app-shell">
+    <main class="app-card">
+      <!-- ヘッダー：大型タイトル ＋ サブバー（進捗・自己ベストのみ） -->
+      <header class="top-header">
+        <h1 class="app-title">Iro-Guesser <span class="app-title-sub">-名画編-</span></h1>
+        <div class="sub-bar">
+          <span id="hud-progress" class="hud-chip hud-progress">Q1 / 3</span>
+          <span id="hud-best" class="hud-chip hud-best">BEST ---</span>
+        </div>
+      </header>
+
+      <!-- プレイ＆答え合わせ画面（常時3問・即Q1開始） -->
+      <section id="screen-play" class="play-section is-guessing">
+        <!-- 統一出題ステージ（推測時はモノトーン、答え合わせ時はフルカラーJPGへフェード復元） -->
+        <div id="stage-painting" class="stage-box">
+          <div class="painting-stage-outer">
+            <div id="painting-pin-wrap" class="painting-pin-wrap">
+              <canvas id="canvas-color" width="600" height="450" aria-label="フルカラーの名画画像"></canvas>
+              <canvas id="canvas-gray" width="600" height="450" aria-label="モノトーンの名画問題画像"></canvas>
+              <div id="loupe-marker" class="loupe-marker hidden" aria-hidden="true">
+                <svg class="loupe-svg" viewBox="0 0 44 44" width="44" height="44" xmlns="http://www.w3.org/2000/svg" focusable="false">
+                  <line x1="27" y1="27" x2="38.5" y2="38.5" stroke="#1E293B" stroke-width="7.5" stroke-linecap="round" />
+                  <line x1="27" y1="27" x2="38.5" y2="38.5" stroke="#FBBC04" stroke-width="4" stroke-linecap="round" />
+                  <circle cx="18" cy="18" r="9.5" fill="rgba(255, 255, 255, 0.08)" />
+                  <path
+                    fill-rule="evenodd"
+                    d="M18 4.5a13.5 13.5 0 1 0 0 27 13.5 13.5 0 1 0 0-27zm0 4a9.5 9.5 0 1 1 0 19 9.5 9.5 0 1 1 0-19z"
+                    fill="#FBBC04"
+                    stroke="#1E293B"
+                    stroke-width="1.6"
+                  />
+                  <line x1="13.5" y1="18" x2="22.5" y2="18" stroke="#1E293B" stroke-width="1" opacity="0.85" />
+                  <line x1="18" y1="13.5" x2="18" y2="22.5" stroke="#1E293B" stroke-width="1" opacity="0.85" />
+                  <circle cx="18" cy="18" r="1.4" fill="#FBBC04" stroke="#1E293B" stroke-width="0.8" />
+                </svg>
+              </div>
+            </div>
+            <div id="stage-loading" class="stage-loading">読み込み中...</div>
+          </div>
+          <div class="painting-caption-row">
+            <span id="artwork-title" class="artwork-title">---</span>
+            <span id="stage-hint" class="guess-hint">ルーペの中心の色を当てよう</span>
+          </div>
+        </div>
+
+        <!-- 選択色プレビューバー（推測中） -->
+        <div id="preview-guess" class="preview-guess-wrap">
+          <div id="preview-bar" class="preview-bar" role="img" aria-label="現在選択中の色プレビュー">
+            <span class="preview-bar-label">選択中の色</span>
+          </div>
+        </div>
+
+        <!-- スコア ＆ 密着比較チップ（答え合わせ時・コメントなし） -->
+        <div id="preview-reveal" class="preview-reveal-wrap hidden">
+          <div class="reveal-score-row">
+            <div class="reveal-score-left">
+              <span id="round-score-num" class="round-score-num">0</span>
+              <span class="round-score-unit">pt</span>
+              <span id="badge-perfect" class="badge-perfect hidden">PERFECT!</span>
+            </div>
+          </div>
+          <div class="compare-joined" aria-label="あなたの色と正解の色の比較">
+            <div id="chip-guess" class="compare-half compare-half-guess">
+              <span class="compare-role">あなた</span>
+              <code id="chip-guess-val" class="compare-code">#000000</code>
+            </div>
+            <div id="chip-target" class="compare-half compare-half-target">
+              <span class="compare-role">正解</span>
+              <code id="chip-target-val" class="compare-code">#000000</code>
+            </div>
+          </div>
+        </div>
+
+        <!-- 名画専用16色パレット（4列×4段） -->
+        <div id="palette-grid" class="palette-grid" role="radiogroup" aria-label="名画専用16色パレット"></div>
+
+        <!-- 横型RGB微調整スライダー（数値非表示） -->
+        <div id="rgb-sliders" class="rgb-sliders">
+          <div class="rgb-row" data-channel="r">
+            <span class="rgb-ch-badge ch-r">R</span>
+            <div class="rgb-track-wrap">
+              <div id="track-bg-r" class="rgb-track-bg"></div>
+              <div id="diff-band-r" class="rgb-diff-band hidden"></div>
+              <div id="target-pin-r" class="rgb-target-pin hidden" aria-hidden="true"></div>
+              <div id="thumb-r" class="rgb-thumb" aria-hidden="true"></div>
+              <input id="slider-r" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="R (赤) レバー" />
+            </div>
+          </div>
+
+          <div class="rgb-row" data-channel="g">
+            <span class="rgb-ch-badge ch-g">G</span>
+            <div class="rgb-track-wrap">
+              <div id="track-bg-g" class="rgb-track-bg"></div>
+              <div id="diff-band-g" class="rgb-diff-band hidden"></div>
+              <div id="target-pin-g" class="rgb-target-pin hidden" aria-hidden="true"></div>
+              <div id="thumb-g" class="rgb-thumb" aria-hidden="true"></div>
+              <input id="slider-g" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="G (緑) レバー" />
+            </div>
+          </div>
+
+          <div class="rgb-row" data-channel="b">
+            <span class="rgb-ch-badge ch-b">B</span>
+            <div class="rgb-track-wrap">
+              <div id="track-bg-b" class="rgb-track-bg"></div>
+              <div id="diff-band-b" class="rgb-diff-band hidden"></div>
+              <div id="target-pin-b" class="rgb-target-pin hidden" aria-hidden="true"></div>
+              <div id="thumb-b" class="rgb-thumb" aria-hidden="true"></div>
+              <input id="slider-b" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="B (青) レバー" />
+            </div>
+          </div>
+        </div>
+
+        <!-- アクションボタン -->
+        <button id="btn-action" type="button" class="btn-primary" disabled>この色で決定</button>
+      </section>
+
+      <!-- 最終リザルト画面 -->
+      <section id="screen-final" class="final-section hidden">
+        <div class="final-summary-card">
+          <div class="final-meta-row">
+            <span class="final-date-badge">3問チャレンジ</span>
+            <span id="badge-new-record" class="badge-new-record hidden">NEW RECORD!</span>
+          </div>
+          <div class="final-score-line">
+            <span id="final-total" class="final-total">0</span>
+            <span class="final-max">/ 15,000 pt</span>
+          </div>
+          <div class="final-bar-track">
+            <div id="final-bar-fill" class="final-bar-fill" style="width: 0%;"></div>
+          </div>
+          <div class="final-title-row">
+            <span class="final-title-label">称号ランク</span>
+            <span id="final-rank-title" class="final-rank-title">---</span>
+          </div>
+        </div>
+
+        <!-- 3問振り返りリスト（JPGミニサムネイル・直角・全体表示・絵文字なし） -->
+        <div id="final-list" class="final-list"></div>
+
+        <!-- ウィークリー世界ランキング挑戦・自動更新・ロック・昇格案内 -->
+        <div id="ranking-qualify-box" class="ranking-qualify-box">
+          <div id="ranking-form-wrap" class="ranking-form-wrap hidden">
+            <div class="ranking-qualify-head">今週の世界TOP10ランキングに挑戦！</div>
+            <div class="ranking-input-row">
+              <input
+                id="input-player-name"
+                type="text"
+                class="ranking-name-input"
+                placeholder="ニックネーム（全角10 / 半角20字）"
+                autocomplete="nickname"
+              />
+              <span id="name-width-counter" class="name-width-counter">0/20</span>
+            </div>
+            <button id="btn-submit-ranking" type="button" class="btn-register-rank">世界ランクに登録</button>
+            <p id="ranking-submit-status" class="ranking-submit-status hidden"></p>
+          </div>
+          <div id="ranking-auto-wrap" class="ranking-auto-wrap hidden">
+            <p id="ranking-auto-text" class="ranking-auto-text"></p>
+          </div>
+          <div id="ranking-locked-wrap" class="ranking-locked-wrap hidden">
+            <p id="ranking-locked-text" class="ranking-locked-text"></p>
+          </div>
+          <div id="ranking-encourage-wrap" class="ranking-encourage-wrap hidden">
+            <p id="ranking-encourage-text" class="ranking-encourage-text"></p>
+          </div>
+        </div>
+
+        <!-- SNSシェア -->
+        <div class="share-actions">
+          <a
+            id="btn-share-x"
+            class="btn-share-x"
+            href="https://twitter.com/intent/tweet"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Xで結果をシェア</a>
+          <button id="btn-copy-result" type="button" class="btn-copy">結果をコピー</button>
+        </div>
+        <p id="copy-feedback" class="copy-feedback hidden" role="status">クリップボードにコピーしました！</p>
+
+        <!-- 履歴・世界ランク（最終結果画面のみに配置） -->
+        <div class="final-nav-actions">
+          <button id="btn-open-history" type="button" class="btn-secondary-nav">🕒 履歴</button>
+          <button id="btn-open-ranking" type="button" class="btn-secondary-nav">🏆 世界ランク</button>
+        </div>
+
+        <button id="btn-play-again" type="button" class="btn-primary">もう一度遊ぶ（3問）</button>
+      </section>
+    </main>
+  </div>
+
+  <!-- 直近10ゲーム履歴モーダル（一覧 ＆ 問題詳細ビュー） -->
+  <div id="modal-history" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-history-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-history-title" class="modal-title">🕒 直近10ゲーム履歴</h2>
+        <button id="btn-close-history" type="button" class="modal-close-btn" aria-label="閉じる">✕</button>
+      </div>
+      <div id="history-list" class="history-list"></div>
+
+      <div id="history-detail-view" class="history-detail-view hidden">
+        <button id="btn-history-back" type="button" class="history-back-btn">← 履歴一覧に戻る</button>
+        <div class="stage-box history-detail-stage">
+          <div class="history-painting-stage-outer">
+            <div id="history-painting-pin-wrap" class="painting-pin-wrap history-painting-pin-wrap">
+              <img id="history-detail-img" class="history-detail-img" alt="名画のフルカラー答え合わせ画像" />
+              <div id="history-loupe-marker" class="loupe-marker" aria-hidden="true">
+                <svg class="loupe-svg" viewBox="0 0 44 44" width="44" height="44" xmlns="http://www.w3.org/2000/svg" focusable="false">
+                  <line x1="27" y1="27" x2="38.5" y2="38.5" stroke="#1E293B" stroke-width="7.5" stroke-linecap="round" />
+                  <line x1="27" y1="27" x2="38.5" y2="38.5" stroke="#FBBC04" stroke-width="4" stroke-linecap="round" />
+                  <circle cx="18" cy="18" r="9.5" fill="rgba(255, 255, 255, 0.08)" />
+                  <path
+                    fill-rule="evenodd"
+                    d="M18 4.5a13.5 13.5 0 1 0 0 27 13.5 13.5 0 1 0 0-27zm0 4a9.5 9.5 0 1 1 0 19 9.5 9.5 0 1 1 0-19z"
+                    fill="#FBBC04"
+                    stroke="#1E293B"
+                    stroke-width="1.6"
+                  />
+                  <line x1="13.5" y1="18" x2="22.5" y2="18" stroke="#1E293B" stroke-width="1" opacity="0.85" />
+                  <line x1="18" y1="13.5" x2="18" y2="22.5" stroke="#1E293B" stroke-width="1" opacity="0.85" />
+                  <circle cx="18" cy="18" r="1.4" fill="#FBBC04" stroke="#1E293B" stroke-width="0.8" />
+                </svg>
+              </div>
+            </div>
+          </div>
+          <div class="painting-caption-row">
+            <span id="history-detail-title" class="artwork-title">---</span>
+            <span id="history-detail-artist" class="reveal-tag">---</span>
+          </div>
+        </div>
+
+        <div class="preview-reveal-wrap">
+          <div class="reveal-score-row">
+            <div class="reveal-score-left">
+              <span id="history-detail-score" class="round-score-num">0</span>
+              <span class="round-score-unit">pt</span>
+              <span id="history-detail-perfect" class="badge-perfect hidden">PERFECT!</span>
+            </div>
+          </div>
+          <div class="compare-joined" aria-label="あなたの色と正解の色の比較">
+            <div id="history-chip-guess" class="compare-half compare-half-guess">
+              <span class="compare-role">あなた</span>
+              <code id="history-chip-guess-val" class="compare-code">#000000</code>
+            </div>
+            <div id="history-chip-target" class="compare-half compare-half-target">
+              <span class="compare-role">正解</span>
+              <code id="history-chip-target-val" class="compare-code">#000000</code>
+            </div>
+          </div>
+        </div>
+
+        <div class="rgb-sliders history-detail-rgb" aria-label="RGBバー答え合わせ（数値非表示）">
+          <div class="rgb-row" data-channel="r">
+            <span class="rgb-ch-badge ch-r">R</span>
+            <div class="rgb-track-wrap">
+              <div id="history-track-bg-r" class="rgb-track-bg"></div>
+              <div id="history-diff-band-r" class="rgb-diff-band hidden"></div>
+              <div id="history-target-pin-r" class="rgb-target-pin" aria-hidden="true"></div>
+              <div id="history-thumb-r" class="rgb-thumb" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="rgb-row" data-channel="g">
+            <span class="rgb-ch-badge ch-g">G</span>
+            <div class="rgb-track-wrap">
+              <div id="history-track-bg-g" class="rgb-track-bg"></div>
+              <div id="history-diff-band-g" class="rgb-diff-band hidden"></div>
+              <div id="history-target-pin-g" class="rgb-target-pin" aria-hidden="true"></div>
+              <div id="history-thumb-g" class="rgb-thumb" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="rgb-row" data-channel="b">
+            <span class="rgb-ch-badge ch-b">B</span>
+            <div class="rgb-track-wrap">
+              <div id="history-track-bg-b" class="rgb-track-bg"></div>
+              <div id="history-diff-band-b" class="rgb-diff-band hidden"></div>
+              <div id="history-target-pin-b" class="rgb-target-pin" aria-hidden="true"></div>
+              <div id="history-thumb-b" class="rgb-thumb" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ウィークリー世界ランクモーダル -->
+  <div id="modal-ranking" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-ranking-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-ranking-title" class="modal-title">🏆 ウィークリー世界ランク TOP10</h2>
+        <button id="btn-close-ranking" type="button" class="modal-close-btn" aria-label="閉じる">✕</button>
+      </div>
+      <div class="ranking-countdown-banner">
+        <span>毎週日曜 0:00 (JST) リセット ／ 次回リセットまであと</span>
+        <strong id="ranking-countdown" class="ranking-countdown-time">--:--:--</strong>
+      </div>
+      <p id="ranking-locked-banner" class="ranking-locked-banner hidden"></p>
+      <p id="ranking-mode-note" class="ranking-mode-note hidden"></p>
+      <div id="ranking-list" class="ranking-list"></div>
+    </div>
+  </div>
+
+  <script src="firebase-config.js?v=1"></script>
+  <script src="ranking.js?v=1"></script>
+  <script src="paintings.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
