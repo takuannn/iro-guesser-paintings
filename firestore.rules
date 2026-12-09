@@ -1,10 +1,9 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{col}/{weekId} {
-      allow read: if col in ['weekly_rankings', 'weekly_rankings_paintings'];
+    match /weekly_rankings/{weekId} {
+      allow read: if true;
       allow create: if
-        col in ['weekly_rankings', 'weekly_rankings_paintings'] &&
         weekId.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
         request.resource.data.keys().hasOnly(['entries']) &&
         request.resource.data.entries is list &&
@@ -20,7 +19,6 @@ service cloud.firestore {
         request.resource.data.entries[0].score >= 13000 &&
         request.resource.data.entries[0].score <= 15000;
       allow update: if
-        col in ['weekly_rankings', 'weekly_rankings_paintings'] &&
         weekId.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
         !(resource.data.entries.size() >= 10 && resource.data.entries[9].score >= 15000) &&
         request.resource.data.keys().hasOnly(['entries']) &&
@@ -36,6 +34,41 @@ service cloud.firestore {
         request.resource.data.entries[0].score is int &&
         request.resource.data.entries[0].score >= 13000 &&
         request.resource.data.entries[0].score <= 15000;
+    }
+
+    match /weekly_rankings_paintings_v2/{weekId} {
+      allow read: if true;
+      allow create: if
+        weekId.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        request.resource.data.keys().hasOnly(['entries']) &&
+        request.resource.data.entries is list &&
+        request.resource.data.entries.size() >= 1 &&
+        request.resource.data.entries.size() <= 10 &&
+        request.resource.data.entries[0].playerId is string &&
+        request.resource.data.entries[0].playerId.size() >= 8 &&
+        request.resource.data.entries[0].playerId.size() <= 64 &&
+        request.resource.data.entries[0].name is string &&
+        request.resource.data.entries[0].name.size() >= 1 &&
+        request.resource.data.entries[0].name.size() <= 20 &&
+        request.resource.data.entries[0].score is int &&
+        request.resource.data.entries[0].score >= 260 &&
+        request.resource.data.entries[0].score <= 300;
+      allow update: if
+        weekId.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        !(resource.data.entries.size() >= 10 && resource.data.entries[9].score >= 300) &&
+        request.resource.data.keys().hasOnly(['entries']) &&
+        request.resource.data.entries is list &&
+        request.resource.data.entries.size() >= 1 &&
+        request.resource.data.entries.size() <= 10 &&
+        request.resource.data.entries[0].playerId is string &&
+        request.resource.data.entries[0].playerId.size() >= 8 &&
+        request.resource.data.entries[0].playerId.size() <= 64 &&
+        request.resource.data.entries[0].name is string &&
+        request.resource.data.entries[0].name.size() >= 1 &&
+        request.resource.data.entries[0].name.size() <= 20 &&
+        request.resource.data.entries[0].score is int &&
+        request.resource.data.entries[0].score >= 260 &&
+        request.resource.data.entries[0].score <= 300;
     }
   }
 }

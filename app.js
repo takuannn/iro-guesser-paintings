@@ -2,59 +2,22 @@
   "use strict";
 
   const TOTAL_ROUNDS = 3;
-  const MAX_ROUND_SCORE = 5000;
+  const MAX_ROUND_SCORE = 100;
   const MAX_TOTAL_SCORE = TOTAL_ROUNDS * MAX_ROUND_SCORE;
   const MAX_HISTORY_ITEMS = 10;
   const RECENT_PAINTINGS_MAX = 15;
-  const CANVAS_WIDTH = 600;
-  const CANVAS_HEIGHT = 450;
-  const HISTORY_STORAGE_KEY = "iroguesser_paintings_history_v1";
-  const RECENT_PAINTINGS_STORAGE_KEY = "iroguesser_paintings_recent_ids_v1";
-  const PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_player_name";
+  const SAMPLE_MAX_W = 600;
+  const SAMPLE_MAX_H = 450;
+  const HISTORY_STORAGE_KEY = "iroguesser_paintings_v2_history";
+  const RECENT_PAINTINGS_STORAGE_KEY = "iroguesser_paintings_v2_recent_ids";
+  const PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_v2_player_name";
   const PUBLIC_URL = "https://takuannn.github.io/iro-guesser-paintings/";
-
-  // 名画専用 16色パレット（油絵・印象派・浮世絵の色域／4列×4段）
-  const PALETTE_16 = [
-    { name: "深紅", hex: "#7A1C1C", rgb: { r: 122, g: 28, b: 28 } },
-    { name: "朱色", hex: "#C83E2B", rgb: { r: 200, g: 62, b: 43 } },
-    { name: "ローズ", hex: "#C97A7E", rgb: { r: 201, g: 122, b: 126 } },
-    { name: "テラコッタ", hex: "#B85D3B", rgb: { r: 184, g: 93, b: 59 } },
-    { name: "焦げ茶", hex: "#5C3A21", rgb: { r: 92, g: 58, b: 33 } },
-    { name: "黄土", hex: "#C68B3C", rgb: { r: 198, g: 139, b: 60 } },
-    { name: "山吹", hex: "#E5B83B", rgb: { r: 229, g: 184, b: 59 } },
-    { name: "象牙", hex: "#E2D4A7", rgb: { r: 226, g: 212, b: 167 } },
-    { name: "オリーブ", hex: "#6B7A3E", rgb: { r: 107, g: 122, b: 62 } },
-    { name: "若草", hex: "#7FA67B", rgb: { r: 127, g: 166, b: 123 } },
-    { name: "深緑", hex: "#2B5B46", rgb: { r: 43, g: 91, b: 70 } },
-    { name: "青緑", hex: "#4B8B8B", rgb: { r: 75, g: 139, b: 139 } },
-    { name: "空色", hex: "#7EAAC8", rgb: { r: 126, g: 170, b: 200 } },
-    { name: "群青", hex: "#2E5894", rgb: { r: 46, g: 88, b: 148 } },
-    { name: "濃紺", hex: "#1B2F4F", rgb: { r: 27, g: 47, b: 79 } },
-    { name: "紫", hex: "#6E4B7E", rgb: { r: 110, g: 75, b: 126 } },
-  ];
-
-  // OKLab Scoring Configuration (名画向けデッドゾーン緩和・40% / 40% / 20%)
-  const SCORE_CONFIG = {
-    maxHue: 2000,
-    maxChroma: 2000,
-    maxLight: 1000,
-    hueDeadzone: 12.0,
-    darkHueBonus: 6.0,
-    hueZero: 90.0,
-    chromaDeadzone: 0.18,
-    chromaZeroLow: 1.0,
-    chromaZeroHigh: 1.8,
-    chromaFloorBase: 0.05,
-    darkChromaFloor: 0.02,
-    lightDeadzone: 0.045,
-    lightZero: 0.35,
-    curveExp: 1.15,
-  };
 
   const {
     PAINTINGS,
     loadPaintingImage,
     rgbToOklab,
+    generateHue16Palette,
     shuffleFisherYates,
     getUniquePaintingPool,
     findPaintingPin,
@@ -63,7 +26,12 @@
   const Ranking = window.IroGuesserRanking;
   const PAINTING_BY_ID = new Map(PAINTINGS.map((p) => [p.id, p]));
 
+  // Offscreen sampling canvas (never rendered in DOM to guarantee zero color flicker)
+  const sampleCanvas = document.createElement("canvas");
+  const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
+
   // DOM Elements
+  const appCard = document.getElementById("app-card");
   const hudProgress = document.getElementById("hud-progress");
   const hudBest = document.getElementById("hud-best");
   const btnOpenHistory = document.getElementById("btn-open-history");
@@ -72,10 +40,8 @@
   const screenPlay = document.getElementById("screen-play");
   const screenFinal = document.getElementById("screen-final");
 
-  const canvasColor = document.getElementById("canvas-color");
-  const canvasGray = document.getElementById("canvas-gray");
-  const colorCtx = canvasColor.getContext("2d", { willReadFrequently: true });
-  const grayCtx = canvasGray.getContext("2d", { willReadFrequently: true });
+  const paintingPinWrap = document.getElementById("painting-pin-wrap");
+  const paintingImg = document.getElementById("painting-img");
   const stageLoading = document.getElementById("stage-loading");
   const loupeMarker = document.getElementById("loupe-marker");
   const artworkTitle = document.getElementById("artwork-title");
@@ -93,32 +59,6 @@
 
   const paletteGrid = document.getElementById("palette-grid");
   const btnAction = document.getElementById("btn-action");
-
-  const sliders = {
-    r: document.getElementById("slider-r"),
-    g: document.getElementById("slider-g"),
-    b: document.getElementById("slider-b"),
-  };
-  const trackBgs = {
-    r: document.getElementById("track-bg-r"),
-    g: document.getElementById("track-bg-g"),
-    b: document.getElementById("track-bg-b"),
-  };
-  const diffBands = {
-    r: document.getElementById("diff-band-r"),
-    g: document.getElementById("diff-band-g"),
-    b: document.getElementById("diff-band-b"),
-  };
-  const targetPins = {
-    r: document.getElementById("target-pin-r"),
-    g: document.getElementById("target-pin-g"),
-    b: document.getElementById("target-pin-b"),
-  };
-  const thumbs = {
-    r: document.getElementById("thumb-r"),
-    g: document.getElementById("thumb-g"),
-    b: document.getElementById("thumb-b"),
-  };
 
   const badgeNewRecord = document.getElementById("badge-new-record");
   const finalTotal = document.getElementById("final-total");
@@ -149,6 +89,7 @@
   const historyList = document.getElementById("history-list");
   const historyDetailView = document.getElementById("history-detail-view");
   const btnHistoryBack = document.getElementById("btn-history-back");
+  const historyPaintingPinWrap = document.getElementById("history-painting-pin-wrap");
   const historyDetailImg = document.getElementById("history-detail-img");
   const historyLoupeMarker = document.getElementById("history-loupe-marker");
   const historyDetailTitle = document.getElementById("history-detail-title");
@@ -159,27 +100,6 @@
   const historyChipGuessVal = document.getElementById("history-chip-guess-val");
   const historyChipTarget = document.getElementById("history-chip-target");
   const historyChipTargetVal = document.getElementById("history-chip-target-val");
-
-  const historyTrackBgs = {
-    r: document.getElementById("history-track-bg-r"),
-    g: document.getElementById("history-track-bg-g"),
-    b: document.getElementById("history-track-bg-b"),
-  };
-  const historyDiffBands = {
-    r: document.getElementById("history-diff-band-r"),
-    g: document.getElementById("history-diff-band-g"),
-    b: document.getElementById("history-diff-band-b"),
-  };
-  const historyTargetPins = {
-    r: document.getElementById("history-target-pin-r"),
-    g: document.getElementById("history-target-pin-g"),
-    b: document.getElementById("history-target-pin-b"),
-  };
-  const historyThumbs = {
-    r: document.getElementById("history-thumb-r"),
-    g: document.getElementById("history-thumb-g"),
-    b: document.getElementById("history-thumb-b"),
-  };
 
   const modalRanking = document.getElementById("modal-ranking");
   const btnCloseRanking = document.getElementById("btn-close-ranking");
@@ -200,7 +120,7 @@
     totalScore: 0,
     history: [],
     usedHues: [],
-    guessRgb: { r: 128, g: 128, b: 128 },
+    paletteItems: [],
     selectedPaletteIndex: null,
     currentPaintingData: null,
     loadToken: 0,
@@ -297,7 +217,7 @@
     };
   }
 
-  // --- Recent 10 Games History & Best Score (localStorage) ---
+  // --- Recent 10 Games History & Best Score (localStorage v2) ---
   function loadHistoryStore() {
     const empty = { bestTotal: 0, history: [] };
     try {
@@ -359,7 +279,7 @@
     }
   }
 
-  // --- Color Utilities & Relaxed Painting OKLab Scoring ---
+  // --- Color Utilities & Step-Based Scoring (20..100 pt / Total Max 300 pt) ---
   function rgbStr(rgb) {
     return `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
   }
@@ -413,132 +333,48 @@
     return L >= 0.68 ? "#0f172a" : "#ffffff";
   }
 
-  function calculateScore(targetRgb, guessRgb) {
-    const t = rgbToOklab(targetRgb.r, targetRgb.g, targetRgb.b);
-    const g = rgbToOklab(guessRgb.r, guessRgb.g, guessRgb.b);
-
-    const Ct = Math.hypot(t.a, t.b);
-    const Cg = Math.hypot(g.a, g.b);
-
-    if (
-      targetRgb.r === guessRgb.r &&
-      targetRgb.g === guessRgb.g &&
-      targetRgb.b === guessRgb.b
-    ) {
-      return {
-        score: MAX_ROUND_SCORE,
-        scoreHue: SCORE_CONFIG.maxHue,
-        scoreChroma: SCORE_CONFIG.maxChroma,
-        scoreLight: SCORE_CONFIG.maxLight,
-        thetaDeg: 0,
-        dL: 0,
-        chromaDelta: 0,
-        targetLab: t,
-        guessLab: g,
-      };
-    }
-
-    const darkFactor = Math.max(0, Math.min(1, (0.35 - t.L) / 0.2));
-    const effHueDz =
-      SCORE_CONFIG.hueDeadzone + SCORE_CONFIG.darkHueBonus * darkFactor;
-    const chromaFloor =
-      SCORE_CONFIG.chromaFloorBase + SCORE_CONFIG.darkChromaFloor * darkFactor;
-
-    const chromaRatio = Cg / Math.max(Ct, 0.001);
-    let thetaDeg = 0;
-    if (Ct > 0 && Cg > 0) {
-      const cosT = Math.max(
-        -1,
-        Math.min(1, (t.a * g.a + t.b * g.b) / (Ct * Cg))
-      );
-      thetaDeg = Math.acos(cosT) * (180 / Math.PI);
-    }
-
-    let wc = 1.0;
-    if (chromaRatio <= 0.25 || Cg < 0.012) {
-      wc = 0;
-    } else if (chromaRatio < 0.6) {
-      wc = (chromaRatio - 0.25) / 0.35;
-    }
-
-    const thetaEff = Math.max(0, thetaDeg - effHueDz);
-    const hueSpan = Math.max(1, SCORE_CONFIG.hueZero - effHueDz);
-    const sHue =
-      wc * Math.max(0, 1 - Math.pow(thetaEff / hueSpan, SCORE_CONFIG.curveExp));
-
-    const r = Math.hypot(t.a - g.a, t.b - g.b) / Math.max(Ct, chromaFloor);
-    const rMax =
-      Cg > Ct ? SCORE_CONFIG.chromaZeroHigh : SCORE_CONFIG.chromaZeroLow;
-    const rEff = Math.max(0, r - SCORE_CONFIG.chromaDeadzone);
-    const chromaSpan = Math.max(0.01, rMax - SCORE_CONFIG.chromaDeadzone);
-    const sChroma = Math.max(
-      0,
-      1 - Math.pow(rEff / chromaSpan, SCORE_CONFIG.curveExp)
-    );
-
-    const dL = Math.abs(t.L - g.L);
-    const dLEff = Math.max(0, dL - SCORE_CONFIG.lightDeadzone);
-    const lightSpan = Math.max(
-      0.01,
-      SCORE_CONFIG.lightZero - SCORE_CONFIG.lightDeadzone
-    );
-    const sLight = Math.max(
-      0,
-      1 - Math.pow(dLEff / lightSpan, SCORE_CONFIG.curveExp)
-    );
-
-    const scoreHue = Math.round(SCORE_CONFIG.maxHue * sHue);
-    const scoreChroma = Math.round(SCORE_CONFIG.maxChroma * sChroma);
-    const scoreLight = Math.round(SCORE_CONFIG.maxLight * sLight);
-
-    return {
-      score: scoreHue + scoreChroma + scoreLight,
-      scoreHue,
-      scoreChroma,
-      scoreLight,
-      thetaDeg,
-      dL,
-      chromaDelta: Cg - Ct,
-      targetLab: t,
-      guessLab: g,
-    };
+  function calculateHueStepScore(hueIndex) {
+    const k = ((Math.round(Number(hueIndex) || 0) % 16) + 16) % 16;
+    const stepDiff = Math.min(k, 16 - k);
+    const score = Math.max(20, 100 - stepDiff * 10);
+    return { k, stepDiff, score };
   }
 
   function getRankInfo(totalScore) {
-    if (totalScore >= 14000) {
+    if (totalScore >= 280) {
       return { title: "伝説の名画マスター", next: null };
     }
-    if (totalScore >= 13000) {
+    if (totalScore >= 260) {
       return {
         title: "特級美術鑑定士",
-        next: { title: "伝説の名画マスター", min: 14000 },
+        next: { title: "伝説の名画マスター", min: 280 },
       };
     }
-    if (totalScore >= 11000) {
+    if (totalScore >= 220) {
       return {
         title: "屈指の名画コレクター",
-        next: { title: "特級美術鑑定士", min: 13000 },
+        next: { title: "特級美術鑑定士", min: 260 },
       };
     }
-    if (totalScore >= 9000) {
+    if (totalScore >= 180) {
       return {
         title: "エリート名画マニア",
-        next: { title: "屈指の名画コレクター", min: 11000 },
+        next: { title: "屈指の名画コレクター", min: 220 },
       };
     }
-    if (totalScore >= 7000) {
+    if (totalScore >= 140) {
       return {
         title: "見習い鑑定士",
-        next: { title: "エリート名画マニア", min: 9000 },
+        next: { title: "エリート名画マニア", min: 180 },
       };
     }
     return {
       title: "期待のルーキー",
-      next: { title: "見習い鑑定士", min: 7000 },
+      next: { title: "見習い鑑定士", min: 140 },
     };
   }
 
-  function fitCanvasSize(natW, natH, maxW = CANVAS_WIDTH, maxH = CANVAS_HEIGHT) {
+  function fitCanvasSize(natW, natH, maxW = SAMPLE_MAX_W, maxH = SAMPLE_MAX_H) {
     const safeW = natW > 0 ? natW : 600;
     const safeH = natH > 0 ? natH : 450;
     const scale = Math.min(maxW / safeW, maxH / safeH);
@@ -548,55 +384,19 @@
     };
   }
 
-  function renderVisualRgbBars({
-    guessRgb,
-    targetRgb,
-    trackBgsMap,
-    diffBandsMap,
-    targetPinsMap,
-    thumbsMap,
-    slidersMap,
-  }) {
-    const { r, g, b } = guessRgb;
-    trackBgsMap.r.style.background = `linear-gradient(to right, rgb(0, ${g}, ${b}), rgb(255, ${g}, ${b}))`;
-    trackBgsMap.g.style.background = `linear-gradient(to right, rgb(${r}, 0, ${b}), rgb(${r}, 255, ${b}))`;
-    trackBgsMap.b.style.background = `linear-gradient(to right, rgb(${r}, ${g}, 0), rgb(${r}, ${g}, 255))`;
-
-    for (const ch of ["r", "g", "b"]) {
-      const gVal = guessRgb[ch];
-      const tVal = targetRgb[ch];
-      thumbsMap[ch].style.left = `calc(8px + (100% - 16px) * ${gVal / 255})`;
-      if (slidersMap && slidersMap[ch]) {
-        slidersMap[ch].value = String(gVal);
-        slidersMap[ch].disabled = true;
-      }
-      targetPinsMap[ch].style.left = `calc(8px + (100% - 16px) * ${tVal / 255})`;
-      targetPinsMap[ch].classList.remove("hidden");
-
-      const lo = Math.min(gVal, tVal) / 255;
-      const hi = Math.max(gVal, tVal) / 255;
-      if (lo === hi) {
-        diffBandsMap[ch].classList.add("hidden");
-      } else {
-        diffBandsMap[ch].style.left = `calc(8px + (100% - 16px) * ${lo})`;
-        diffBandsMap[ch].style.width = `calc((100% - 16px) * ${hi - lo})`;
-        diffBandsMap[ch].classList.remove("hidden");
-      }
-    }
-  }
-
   // --- UI Synchronization ---
   function renderPaletteButtons() {
     paletteGrid.innerHTML = "";
-    PALETTE_16.forEach((entry, idx) => {
+    paletteGrid.classList.remove("is-revealed");
+
+    state.paletteItems.forEach((entry, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "palette-btn";
       btn.style.backgroundColor = entry.hex;
-      btn.title = `${entry.name} (${entry.hex})`;
       btn.setAttribute("role", "radio");
       btn.setAttribute("aria-checked", "false");
-      btn.setAttribute("aria-label", entry.name);
+      btn.setAttribute("aria-label", `候補色 ${idx + 1}`);
       btn.addEventListener("click", () => {
         if (state.phase !== "guessing") return;
         selectPaletteColor(idx);
@@ -613,47 +413,14 @@
     });
   }
 
-  function updateSlidersAndPreview() {
-    const { r, g, b } = state.guessRgb;
-
-    trackBgs.r.style.background = `linear-gradient(to right, rgb(0, ${g}, ${b}), rgb(255, ${g}, ${b}))`;
-    trackBgs.g.style.background = `linear-gradient(to right, rgb(${r}, 0, ${b}), rgb(${r}, 255, ${b}))`;
-    trackBgs.b.style.background = `linear-gradient(to right, rgb(${r}, ${g}, 0), rgb(${r}, ${g}, 255))`;
-
-    const channels = { r, g, b };
-    for (const ch of ["r", "g", "b"]) {
-      const val = channels[ch];
-      sliders[ch].value = String(val);
-      thumbs[ch].style.left = `calc(8px + (100% - 16px) * ${val / 255})`;
-    }
-
-    previewBar.style.backgroundColor = rgbStr(state.guessRgb);
-  }
-
   function selectPaletteColor(idx) {
-    const item = PALETTE_16[idx];
+    const item = state.paletteItems[idx];
     if (!item) return;
     state.selectedPaletteIndex = idx;
-    state.guessRgb = { ...item.rgb };
     syncPaletteHighlight();
-    updateSlidersAndPreview();
-  }
-
-  function onSliderInput(ch, rawVal) {
-    if (state.phase !== "guessing") return;
-    const v = Math.min(255, Math.max(0, Number(rawVal) || 0));
-    state.guessRgb[ch] = v;
-
-    const exactMatch = PALETTE_16.findIndex(
-      (p) =>
-        p.rgb.r === state.guessRgb.r &&
-        p.rgb.g === state.guessRgb.g &&
-        p.rgb.b === state.guessRgb.b
-    );
-    state.selectedPaletteIndex = exactMatch >= 0 ? exactMatch : null;
-
-    syncPaletteHighlight();
-    updateSlidersAndPreview();
+    previewBar.style.backgroundColor = item.hex;
+    btnAction.textContent = "この色で決定";
+    btnAction.disabled = false;
   }
 
   function updateHeader() {
@@ -670,46 +437,29 @@
       : "BEST ---";
   }
 
-  function toGrayscaleCanvas(colorImage, w, h) {
-    const grayImage = grayCtx.createImageData(w, h);
-    const src = colorImage.data;
-    const dst = grayImage.data;
-    for (let i = 0; i < src.length; i += 4) {
-      const lum = Math.round(
-        0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2]
-      );
-      dst[i] = lum;
-      dst[i + 1] = lum;
-      dst[i + 2] = lum;
-      dst[i + 3] = src[i + 3];
-    }
-    grayCtx.putImageData(grayImage, 0, 0);
-  }
-
   function resetToGuessingView() {
+    appCard.classList.remove("is-final");
     screenFinal.classList.add("hidden");
     screenPlay.classList.remove("hidden", "is-revealed");
     screenPlay.classList.add("is-guessing");
 
+    // ゼロちらつき保証：即座に非表示＆モノトーン状態にリセット
+    paintingImg.classList.remove("is-ready");
+    loupeMarker.classList.add("hidden");
+
     previewReveal.classList.add("hidden");
     previewGuess.classList.remove("hidden");
+    previewBar.style.backgroundColor = "#e2e8f0";
 
     stageHint.className = "guess-hint";
     stageHint.textContent = "ルーペの中心の色を当てよう";
 
-    paletteGrid.classList.remove("is-locked");
-    for (const ch of ["r", "g", "b"]) {
-      sliders[ch].disabled = false;
-      diffBands[ch].classList.add("hidden");
-      targetPins[ch].classList.add("hidden");
-    }
-
+    state.paletteItems = [];
     state.selectedPaletteIndex = null;
-    state.guessRgb = { r: 128, g: 128, b: 128 };
-    syncPaletteHighlight();
-    updateSlidersAndPreview();
+    paletteGrid.innerHTML = "";
+    paletteGrid.classList.remove("is-revealed");
 
-    btnAction.textContent = "この色で決定";
+    btnAction.textContent = "色を選択してください";
     btnAction.disabled = true;
   }
 
@@ -719,16 +469,44 @@
     loadPaintingImage(state.deck[nextIdx]).catch(() => {});
   }
 
+  function waitImageReady(imgEl, srcUrl) {
+    return new Promise((resolve, reject) => {
+      if (imgEl.getAttribute("src") === srcUrl && imgEl.complete && imgEl.naturalWidth > 0) {
+        if (typeof imgEl.decode === "function") {
+          imgEl.decode().then(resolve, resolve);
+        } else {
+          resolve();
+        }
+        return;
+      }
+      const onLoad = () => {
+        cleanup();
+        if (typeof imgEl.decode === "function") {
+          imgEl.decode().then(resolve, resolve);
+        } else {
+          resolve();
+        }
+      };
+      const onError = () => {
+        cleanup();
+        reject(new Error("Failed to decode painting image"));
+      };
+      const cleanup = () => {
+        imgEl.removeEventListener("load", onLoad);
+        imgEl.removeEventListener("error", onError);
+      };
+      imgEl.addEventListener("load", onLoad);
+      imgEl.addEventListener("error", onError);
+      imgEl.src = srcUrl;
+    });
+  }
+
   async function startRound() {
     const token = ++state.loadToken;
     state.phase = "loading";
     updateHeader();
     resetToGuessingView();
-
-    loupeMarker.classList.add("hidden");
     stageLoading.classList.remove("hidden");
-    grayCtx.clearRect(0, 0, canvasGray.width, canvasGray.height);
-    colorCtx.clearRect(0, 0, canvasColor.width, canvasColor.height);
 
     while (true) {
       if (token !== state.loadToken) return;
@@ -736,22 +514,17 @@
       artworkTitle.textContent = painting.title;
 
       try {
-        const img = await loadPaintingImage(painting);
+        const loadedImg = await loadPaintingImage(painting);
         if (token !== state.loadToken) return;
 
-        const natW = img.naturalWidth || 600;
-        const natH = img.naturalHeight || 450;
-        const { w, h } = fitCanvasSize(natW, natH, CANVAS_WIDTH, CANVAS_HEIGHT);
-        canvasColor.width = w;
-        canvasColor.height = h;
-        canvasGray.width = w;
-        canvasGray.height = h;
-        canvasColor.style.aspectRatio = `${w} / ${h}`;
-        canvasGray.style.aspectRatio = `${w} / ${h}`;
-
-        colorCtx.clearRect(0, 0, w, h);
-        colorCtx.drawImage(img, 0, 0, w, h);
-        const colorImage = colorCtx.getImageData(0, 0, w, h);
+        const natW = loadedImg.naturalWidth || 600;
+        const natH = loadedImg.naturalHeight || 450;
+        const { w, h } = fitCanvasSize(natW, natH, SAMPLE_MAX_W, SAMPLE_MAX_H);
+        sampleCanvas.width = w;
+        sampleCanvas.height = h;
+        sampleCtx.clearRect(0, 0, w, h);
+        sampleCtx.drawImage(loadedImg, 0, 0, w, h);
+        const colorImage = sampleCtx.getImageData(0, 0, w, h);
 
         const excludedHues = state.usedHues.slice(0, state.roundIndex);
         const pin = findPaintingPin(
@@ -767,23 +540,38 @@
           throw new Error(`No valid chromatic pin found for ${painting.id}`);
         }
 
+        const paletteItems = generateHue16Palette(pin.rgb, Math.random);
+        const ar = natW / natH;
+        paintingPinWrap.style.setProperty("--art-ar-num", String(ar));
+
+        // モノトーンかつopacity:0の状態で完全にデコード完了を待つ
+        await waitImageReady(paintingImg, loadedImg.src);
+        if (token !== state.loadToken) return;
+
         state.usedHues[state.roundIndex] = pin.hue;
-
-        toGrayscaleCanvas(colorImage, w, h);
-        loupeMarker.style.left = `${pin.x * 100}%`;
-        loupeMarker.style.top = `${pin.y * 100}%`;
-        loupeMarker.classList.remove("hidden");
-        stageLoading.classList.add("hidden");
-
-        recordRecentPaintingId(painting.id);
-
+        state.paletteItems = paletteItems;
         state.currentPaintingData = {
           painting,
           pin,
+          ar,
         };
-        state.phase = "guessing";
-        btnAction.disabled = false;
-        prefetchNext();
+
+        renderPaletteButtons();
+        loupeMarker.style.left = `${pin.x * 100}%`;
+        loupeMarker.style.top = `${pin.y * 100}%`;
+        stageLoading.classList.add("hidden");
+
+        // モノトーン状態で描画準備完了後に安全に可視化
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (token !== state.loadToken) return;
+            paintingImg.classList.add("is-ready");
+            loupeMarker.classList.remove("hidden");
+            recordRecentPaintingId(painting.id);
+            state.phase = "guessing";
+            prefetchNext();
+          });
+        });
         return;
       } catch (_err) {
         if (token !== state.loadToken) return;
@@ -800,27 +588,38 @@
   }
 
   function submitCurrentGuess() {
-    if (state.phase !== "guessing" || !state.currentPaintingData) return;
+    if (
+      state.phase !== "guessing" ||
+      !state.currentPaintingData ||
+      state.selectedPaletteIndex === null
+    ) {
+      return;
+    }
+
+    const chosenIdx = state.selectedPaletteIndex;
+    const chosenItem = state.paletteItems[chosenIdx];
+    if (!chosenItem) return;
+
     state.phase = "revealed";
-
-    const { painting, pin } = state.currentPaintingData;
+    const { painting, pin, ar } = state.currentPaintingData;
     const targetRgb = { ...pin.rgb };
-    const guessRgb = { ...state.guessRgb };
-    const res = calculateScore(targetRgb, guessRgb);
+    const guessRgb = { ...chosenItem.rgb };
+    const { score } = calculateHueStepScore(chosenItem.k);
 
-    state.totalScore += res.score;
+    state.totalScore += score;
     state.history.push({
       id: painting.id,
       title: painting.title,
       artist: painting.artist,
       localUrl: painting.localUrl,
       remoteUrl: painting.remoteUrl,
+      ar,
       pin: { x: pin.x, y: pin.y },
       guessRgb,
       targetRgb,
       guessHex: rgbToHex(guessRgb),
       targetHex: rgbToHex(targetRgb),
-      score: res.score,
+      score,
     });
 
     screenPlay.classList.remove("is-guessing");
@@ -832,8 +631,8 @@
 
     previewGuess.classList.add("hidden");
     previewReveal.classList.remove("hidden");
-    roundScoreNum.textContent = res.score.toLocaleString();
-    badgePerfect.classList.toggle("hidden", res.score !== MAX_ROUND_SCORE);
+    roundScoreNum.textContent = score.toLocaleString();
+    badgePerfect.classList.toggle("hidden", score !== MAX_ROUND_SCORE);
 
     chipGuess.style.backgroundColor = rgbStr(guessRgb);
     chipGuess.style.color = getContrastTextColor(guessRgb);
@@ -843,15 +642,26 @@
     chipTarget.style.color = getContrastTextColor(targetRgb);
     chipTargetVal.textContent = rgbToHex(targetRgb);
 
-    paletteGrid.classList.add("is-locked");
-    renderVisualRgbBars({
-      guessRgb,
-      targetRgb,
-      trackBgsMap: trackBgs,
-      diffBandsMap: diffBands,
-      targetPinsMap: targetPins,
-      thumbsMap: thumbs,
-      slidersMap: sliders,
+    // 16色パレット上に正解・選択ハイライトを表示してロック
+    paletteGrid.classList.add("is-revealed");
+    Array.from(paletteGrid.children).forEach((btn, idx) => {
+      const item = state.paletteItems[idx];
+      btn.disabled = true;
+      btn.classList.remove("is-selected");
+      btn.innerHTML = "";
+      if (item && item.k === 0) {
+        btn.classList.add("is-answer");
+        const check = document.createElement("span");
+        check.className = "palette-badge-check";
+        check.textContent = "✓";
+        btn.appendChild(check);
+      } else if (idx === chosenIdx) {
+        btn.classList.add("is-wrong-choice");
+        const picked = document.createElement("span");
+        picked.className = "palette-badge-picked";
+        picked.textContent = "選択";
+        btn.appendChild(picked);
+      }
     });
 
     btnAction.textContent =
@@ -859,14 +669,14 @@
     btnAction.disabled = false;
   }
 
-  // --- Final Result & SNS Share ---
+  // --- Final Result & SNS Share (300 pt scale) ---
   function scoreToEmojiBlocks(score) {
     let greens = 0;
-    if (score >= 4800) greens = 5;
-    else if (score >= 3800) greens = 4;
-    else if (score >= 2600) greens = 3;
-    else if (score >= 1400) greens = 2;
-    else if (score >= 500) greens = 1;
+    if (score >= 100) greens = 5;
+    else if (score >= 80) greens = 4;
+    else if (score >= 60) greens = 3;
+    else if (score >= 40) greens = 2;
+    else greens = 1;
     return "🟩".repeat(greens) + "⬜".repeat(5 - greens);
   }
 
@@ -941,6 +751,7 @@
     state.rankingSubmittedThisRun = false;
     updateHeader();
 
+    appCard.classList.add("is-final");
     screenPlay.classList.add("hidden");
     screenFinal.classList.remove("hidden");
     copyFeedback.classList.add("hidden");
@@ -990,7 +801,6 @@
     )}`;
     btnCopyResult.dataset.shareText = shareText;
 
-    // ウィークリー世界ランキング状態判定（満点10名ロック時はFirestore未アクセス）
     hideAllFinalRankingWraps();
 
     if (Ranking.getWeeklyLock()) {
@@ -1050,6 +860,7 @@
       title: item.title,
       artist: item.artist,
       localUrl: item.localUrl,
+      ar: item.ar,
       pin: item.pin ? { x: item.pin.x, y: item.pin.y } : null,
       guessRgb: { ...item.guessRgb },
       targetRgb: { ...item.targetRgb },
@@ -1096,11 +907,10 @@
     const targetRgb = normalizeRgb(rawRound.targetRgb, rawRound.targetHex);
     const guessHex = rawRound.guessHex || rgbToHex(guessRgb);
     const targetHex = rawRound.targetHex || rgbToHex(targetRgb);
-    const computed = calculateScore(targetRgb, guessRgb);
     const score =
       typeof rawRound.score === "number" && Number.isFinite(rawRound.score)
         ? Math.round(rawRound.score)
-        : computed.score;
+        : 20;
     const pin =
       rawRound.pin &&
       typeof rawRound.pin.x === "number" &&
@@ -1115,6 +925,10 @@
       title: rawRound.title || (p && p.title) || "---",
       artist: rawRound.artist || (p && p.artist) || "---",
       thumbUrl: resolvePaintingThumbUrl(rawRound),
+      ar:
+        typeof rawRound.ar === "number" && rawRound.ar > 0
+          ? rawRound.ar
+          : null,
       pin,
       guessRgb,
       targetRgb,
@@ -1135,8 +949,30 @@
     historyList.classList.add("hidden");
     historyDetailView.classList.remove("hidden");
 
+    if (detail.ar) {
+      historyPaintingPinWrap.style.setProperty("--art-ar-num", String(detail.ar));
+    }
+    historyDetailImg.onload = () => {
+      if (historyDetailImg.naturalWidth > 0 && historyDetailImg.naturalHeight > 0) {
+        historyPaintingPinWrap.style.setProperty(
+          "--art-ar-num",
+          String(historyDetailImg.naturalWidth / historyDetailImg.naturalHeight)
+        );
+      }
+    };
     historyDetailImg.src = detail.thumbUrl;
     historyDetailImg.alt = `${detail.title}（${detail.artist}）`;
+    if (
+      !detail.ar &&
+      historyDetailImg.complete &&
+      historyDetailImg.naturalWidth > 0
+    ) {
+      historyPaintingPinWrap.style.setProperty(
+        "--art-ar-num",
+        String(historyDetailImg.naturalWidth / historyDetailImg.naturalHeight)
+      );
+    }
+
     if (detail.pin) {
       historyLoupeMarker.style.left = `${detail.pin.x * 100}%`;
       historyLoupeMarker.style.top = `${detail.pin.y * 100}%`;
@@ -1160,16 +996,6 @@
     historyChipTarget.style.backgroundColor = rgbStr(detail.targetRgb);
     historyChipTarget.style.color = getContrastTextColor(detail.targetRgb);
     historyChipTargetVal.textContent = detail.targetHex;
-
-    renderVisualRgbBars({
-      guessRgb: detail.guessRgb,
-      targetRgb: detail.targetRgb,
-      trackBgsMap: historyTrackBgs,
-      diffBandsMap: historyDiffBands,
-      targetPinsMap: historyTargetPins,
-      thumbsMap: historyThumbs,
-      slidersMap: null,
-    });
   }
 
   function renderHistoryModal() {
@@ -1369,12 +1195,6 @@
   }
 
   // --- Event Listeners ---
-  for (const ch of ["r", "g", "b"]) {
-    sliders[ch].addEventListener("input", (e) => {
-      onSliderInput(ch, e.target.value);
-    });
-  }
-
   btnAction.addEventListener("click", () => {
     if (state.phase === "guessing") {
       submitCurrentGuess();
@@ -1472,11 +1292,11 @@
 
   // Expose testable helpers
   Object.assign(window.IroGuesserPaintings, {
-    PALETTE_16,
-    SCORE_CONFIG,
+    MAX_ROUND_SCORE,
+    MAX_TOTAL_SCORE,
     RECENT_PAINTINGS_MAX,
     createRandomDeck,
-    calculateScore,
+    calculateHueStepScore,
     buildShareText,
     getRankInfo,
     loadHistoryStore,
@@ -1491,9 +1311,9 @@
     openRankingModal,
     fitCanvasSize,
     startRound,
+    getCurrentState: () => state,
   });
 
   // Boot directly into Q1 / 3
-  renderPaletteButtons();
   startNewGame();
 })();

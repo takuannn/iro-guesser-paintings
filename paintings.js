@@ -1538,10 +1538,105 @@
     };
   }
 
+  function oklabToLinearSrgb(L, a, b) {
+    const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+    const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+    const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+    const l = l_ * l_ * l_;
+    const m = m_ * m_ * m_;
+    const s = s_ * s_ * s_;
+    return {
+      r: +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+      g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+      b: -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    };
+  }
+
+  function linearChannelToSrgbByte(v) {
+    const clamped = Math.min(1, Math.max(0, v));
+    const srgb =
+      clamped <= 0.0031308
+        ? 12.92 * clamped
+        : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+    return Math.min(255, Math.max(0, Math.round(srgb * 255)));
+  }
+
+  function isLinearInGamut(lin) {
+    return (
+      lin.r >= 0 &&
+      lin.r <= 1 &&
+      lin.g >= 0 &&
+      lin.g <= 1 &&
+      lin.b >= 0 &&
+      lin.b <= 1
+    );
+  }
+
+  function rgbToHexUpper(rgb) {
+    const h = (n) =>
+      Math.min(255, Math.max(0, Math.round(n)))
+        .toString(16)
+        .padStart(2, "0")
+        .toUpperCase();
+    return `#${h(rgb.r)}${h(rgb.g)}${h(rgb.b)}`;
+  }
+
+  function generateHue16Palette(targetRgb, rng = Math.random) {
+    const lab = rgbToOklab(targetRgb.r, targetRgb.g, targetRgb.b);
+    const Lt = lab.L;
+    const Ct = Math.hypot(lab.a, lab.b);
+    const Ht = Math.atan2(lab.b, lab.a);
+    const stepRad = Math.PI / 8;
+
+    const items = [];
+    for (let k = 0; k < 16; k++) {
+      if (k === 0) {
+        const rgb = {
+          r: Math.round(targetRgb.r),
+          g: Math.round(targetRgb.g),
+          b: Math.round(targetRgb.b),
+        };
+        items.push({ k: 0, rgb, hex: rgbToHexUpper(rgb) });
+        continue;
+      }
+
+      const Hk = Ht + k * stepRad;
+      const cosH = Math.cos(Hk);
+      const sinH = Math.sin(Hk);
+      let lin = oklabToLinearSrgb(Lt, Ct * cosH, Ct * sinH);
+
+      if (!isLinearInGamut(lin)) {
+        let lo = 0;
+        let hi = Ct;
+        let bestLin = oklabToLinearSrgb(Lt, 0, 0);
+        for (let iter = 0; iter < 16; iter++) {
+          const mid = (lo + hi) * 0.5;
+          const testLin = oklabToLinearSrgb(Lt, mid * cosH, mid * sinH);
+          if (isLinearInGamut(testLin)) {
+            lo = mid;
+            bestLin = testLin;
+          } else {
+            hi = mid;
+          }
+        }
+        lin = bestLin;
+      }
+
+      const rgb = {
+        r: linearChannelToSrgbByte(lin.r),
+        g: linearChannelToSrgbByte(lin.g),
+        b: linearChannelToSrgbByte(lin.b),
+      };
+      items.push({ k, rgb, hex: rgbToHexUpper(rgb) });
+    }
+
+    return shuffleFisherYates(items, rng);
+  }
+
   function isValidTargetColor(r, g, b) {
     const lab = rgbToOklab(r, g, b);
     const C = Math.hypot(lab.a, lab.b);
-    return C >= 0.055 && lab.L >= 0.15 && lab.L <= 0.90;
+    return C >= 0.065 && lab.L >= 0.22 && lab.L <= 0.90;
   }
 
   function classifyHue(r, g, b) {
@@ -1728,6 +1823,8 @@
     PAINTINGS,
     loadPaintingImage,
     rgbToOklab,
+    oklabToLinearSrgb,
+    generateHue16Palette,
     isValidTargetColor,
     classifyHue,
     shuffleFisherYates,

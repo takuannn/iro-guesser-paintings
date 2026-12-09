@@ -1,18 +1,18 @@
 (function () {
   "use strict";
 
-  const DEFAULT_COLLECTION_NAME = "weekly_rankings_paintings";
-  const MIN_QUALIFY_SCORE = 13000;
-  const MAX_TOTAL_SCORE = 15000;
+  const DEFAULT_COLLECTION_NAME = "weekly_rankings_paintings_v2";
+  const MIN_QUALIFY_SCORE = 260;
+  const MAX_TOTAL_SCORE = 300;
   const MAX_NAME_WIDTH = 20;
   const CACHE_TTL_MS = 60 * 1000;
   const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-  const LOCAL_RANK_PREFIX = "iroguesser_paintings_local_weekly_ranking_";
-  const PLAYER_ID_KEY = "iroguesser_paintings_player_id";
-  const WEEKLY_REG_PREFIX = "iroguesser_paintings_weekly_reg_";
-  const WEEKLY_LOCK_KEY = "iroguesser_paintings_weekly_lock";
+  const LOCAL_RANK_PREFIX = "iroguesser_paintings_v2_local_weekly_ranking_";
+  const PLAYER_ID_KEY = "iroguesser_paintings_v2_player_id";
+  const WEEKLY_REG_PREFIX = "iroguesser_paintings_v2_weekly_reg_";
+  const WEEKLY_LOCK_KEY = "iroguesser_paintings_v2_weekly_lock";
   const LOCKED_MESSAGE =
-    "満点（15,000pt）10名達成のため、今週のランキング更新は終了しました（次回リセット：日曜 0:00）";
+    "満点（300pt）10名達成のため、今週のランキング更新は終了しました（次回リセット：日曜 0:00）";
 
   const cacheByWeek = new Map();
   let sdkPromise = null;

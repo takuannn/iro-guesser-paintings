@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Iro-Guesser -名画編-</title>
   <meta name="description" content="モノトーンの名画から元の色を当てるカラーチャレンジ「Iro-Guesser -名画編-」" />
-  <link rel="stylesheet" href="style.css?v=1" />
+  <link rel="stylesheet" href="style.css?v=2" />
 </head>
 <body>
   <div class="app-shell">
-    <main class="app-card">
+    <main id="app-card" class="app-card">
       <!-- ヘッダー：大型タイトル ＋ サブバー（進捗・自己ベストのみ） -->
       <header class="top-header">
         <h1 class="app-title">Iro-Guesser <span class="app-title-sub">-名画編-</span></h1>
@@ -21,12 +21,11 @@
 
       <!-- プレイ＆答え合わせ画面（常時3問・即Q1開始） -->
       <section id="screen-play" class="play-section is-guessing">
-        <!-- 統一出題ステージ（推測時はモノトーン、答え合わせ時はフルカラーJPGへフェード復元） -->
+        <!-- 統一出題ステージ（余剰高さをすべて活用・縦長/横長全体表示・デフォルトモノトーン） -->
         <div id="stage-painting" class="stage-box">
           <div class="painting-stage-outer">
             <div id="painting-pin-wrap" class="painting-pin-wrap">
-              <canvas id="canvas-color" width="600" height="450" aria-label="フルカラーの名画画像"></canvas>
-              <canvas id="canvas-gray" width="600" height="450" aria-label="モノトーンの名画問題画像"></canvas>
+              <img id="painting-img" class="painting-img" alt="名画画像" />
               <div id="loupe-marker" class="loupe-marker hidden" aria-hidden="true">
                 <svg class="loupe-svg" viewBox="0 0 44 44" width="44" height="44" xmlns="http://www.w3.org/2000/svg" focusable="false">
                   <line x1="27" y1="27" x2="38.5" y2="38.5" stroke="#1E293B" stroke-width="7.5" stroke-linecap="round" />
@@ -81,47 +80,11 @@
           </div>
         </div>
 
-        <!-- 名画専用16色パレット（4列×4段） -->
-        <div id="palette-grid" class="palette-grid" role="radiogroup" aria-label="名画専用16色パレット"></div>
-
-        <!-- 横型RGB微調整スライダー（数値非表示） -->
-        <div id="rgb-sliders" class="rgb-sliders">
-          <div class="rgb-row" data-channel="r">
-            <span class="rgb-ch-badge ch-r">R</span>
-            <div class="rgb-track-wrap">
-              <div id="track-bg-r" class="rgb-track-bg"></div>
-              <div id="diff-band-r" class="rgb-diff-band hidden"></div>
-              <div id="target-pin-r" class="rgb-target-pin hidden" aria-hidden="true"></div>
-              <div id="thumb-r" class="rgb-thumb" aria-hidden="true"></div>
-              <input id="slider-r" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="R (赤) レバー" />
-            </div>
-          </div>
-
-          <div class="rgb-row" data-channel="g">
-            <span class="rgb-ch-badge ch-g">G</span>
-            <div class="rgb-track-wrap">
-              <div id="track-bg-g" class="rgb-track-bg"></div>
-              <div id="diff-band-g" class="rgb-diff-band hidden"></div>
-              <div id="target-pin-g" class="rgb-target-pin hidden" aria-hidden="true"></div>
-              <div id="thumb-g" class="rgb-thumb" aria-hidden="true"></div>
-              <input id="slider-g" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="G (緑) レバー" />
-            </div>
-          </div>
-
-          <div class="rgb-row" data-channel="b">
-            <span class="rgb-ch-badge ch-b">B</span>
-            <div class="rgb-track-wrap">
-              <div id="track-bg-b" class="rgb-track-bg"></div>
-              <div id="diff-band-b" class="rgb-diff-band hidden"></div>
-              <div id="target-pin-b" class="rgb-target-pin hidden" aria-hidden="true"></div>
-              <div id="thumb-b" class="rgb-thumb" aria-hidden="true"></div>
-              <input id="slider-b" class="rgb-range" type="range" min="0" max="255" value="128" aria-label="B (青) レバー" />
-            </div>
-          </div>
-        </div>
+        <!-- 色相均等16分割パレット（4列×4段） -->
+        <div id="palette-grid" class="palette-grid" role="radiogroup" aria-label="色相16分割パレット"></div>
 
         <!-- アクションボタン -->
-        <button id="btn-action" type="button" class="btn-primary" disabled>この色で決定</button>
+        <button id="btn-action" type="button" class="btn-primary" disabled>色を選択してください</button>
       </section>
 
       <!-- 最終リザルト画面 -->
@@ -133,7 +96,7 @@
           </div>
           <div class="final-score-line">
             <span id="final-total" class="final-total">0</span>
-            <span class="final-max">/ 15,000 pt</span>
+            <span class="final-max">/ 300 pt</span>
           </div>
           <div class="final-bar-track">
             <div id="final-bar-fill" class="final-bar-fill" style="width: 0%;"></div>
@@ -258,36 +221,6 @@
             </div>
           </div>
         </div>
-
-        <div class="rgb-sliders history-detail-rgb" aria-label="RGBバー答え合わせ（数値非表示）">
-          <div class="rgb-row" data-channel="r">
-            <span class="rgb-ch-badge ch-r">R</span>
-            <div class="rgb-track-wrap">
-              <div id="history-track-bg-r" class="rgb-track-bg"></div>
-              <div id="history-diff-band-r" class="rgb-diff-band hidden"></div>
-              <div id="history-target-pin-r" class="rgb-target-pin" aria-hidden="true"></div>
-              <div id="history-thumb-r" class="rgb-thumb" aria-hidden="true"></div>
-            </div>
-          </div>
-          <div class="rgb-row" data-channel="g">
-            <span class="rgb-ch-badge ch-g">G</span>
-            <div class="rgb-track-wrap">
-              <div id="history-track-bg-g" class="rgb-track-bg"></div>
-              <div id="history-diff-band-g" class="rgb-diff-band hidden"></div>
-              <div id="history-target-pin-g" class="rgb-target-pin" aria-hidden="true"></div>
-              <div id="history-thumb-g" class="rgb-thumb" aria-hidden="true"></div>
-            </div>
-          </div>
-          <div class="rgb-row" data-channel="b">
-            <span class="rgb-ch-badge ch-b">B</span>
-            <div class="rgb-track-wrap">
-              <div id="history-track-bg-b" class="rgb-track-bg"></div>
-              <div id="history-diff-band-b" class="rgb-diff-band hidden"></div>
-              <div id="history-target-pin-b" class="rgb-target-pin" aria-hidden="true"></div>
-              <div id="history-thumb-b" class="rgb-thumb" aria-hidden="true"></div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   </div>
@@ -309,9 +242,9 @@
     </div>
   </div>
 
-  <script src="firebase-config.js?v=1"></script>
-  <script src="ranking.js?v=1"></script>
-  <script src="paintings.js?v=1"></script>
-  <script src="app.js?v=1"></script>
+  <script src="firebase-config.js?v=2"></script>
+  <script src="ranking.js?v=2"></script>
+  <script src="paintings.js?v=2"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
