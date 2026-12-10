@@ -471,9 +471,17 @@ body {
 
 .reveal-score-left {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.reveal-score-top {
+  display: flex;
   align-items: baseline;
   gap: 4px;
-  flex-shrink: 0;
 }
 
 .round-score-num {
@@ -499,6 +507,45 @@ body {
   padding: 1px 6px;
   border-radius: 999px;
   letter-spacing: 0.04em;
+}
+
+.badge-perfect.is-gold {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #ffffff;
+}
+
+.reveal-breakdown-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.score-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.score-pill-base.is-exact {
+  background: var(--perfect-soft);
+  border-color: #a7f3d0;
+  color: var(--perfect);
+}
+
+.score-pill-speed.is-bonus {
+  background: var(--accent-soft);
+  border-color: #bfdbfe;
+  color: var(--accent);
 }
 
 .reveal-dungeon-left {
@@ -1911,7 +1958,7 @@ body {
   }
 
   .compare-half {
-    height: 28px;
+    height: 26px;
     padding: 0 6px;
   }
 
@@ -1920,7 +1967,12 @@ body {
   }
 
   .round-score-num {
-    font-size: 1.18rem;
+    font-size: 1.15rem;
+  }
+
+  .score-pill {
+    font-size: 10.5px;
+    padding: 1px 5px;
   }
 
   .palette-grid {

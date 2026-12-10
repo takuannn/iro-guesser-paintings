@@ -1,32 +1,78 @@
 (function () {
   "use strict";
 
-  const DEFAULT_COLLECTION_NAME = "weekly_rankings_paintings_dungeon";
-  const MIN_QUALIFY_SCORE = 1000;
-  const MAX_TOTAL_SCORE = 5100;
+  const MODES = {
+    normal: {
+      mode: "normal",
+      defaultCollection: "weekly_rankings_paintings_normal",
+      configKey: "normalCollectionName",
+      minQualifyScore: 13000,
+      maxTotalScore: 15000,
+      localRankPrefix: "iroguesser_paintings_normal_v3_local_weekly_ranking_",
+      weeklyRegPrefix: "iroguesser_paintings_normal_v3_weekly_reg_",
+      weeklyLockKey: "iroguesser_paintings_normal_v3_weekly_lock",
+      lockedMessage:
+        "満点（15,000pt）10名達成のため、今週のランキング更新は終了しました（次回リセット：日曜 0:00）",
+    },
+    dungeon: {
+      mode: "dungeon",
+      defaultCollection: "weekly_rankings_paintings_dungeon",
+      configKey: "dungeonCollectionName",
+      minQualifyScore: 1000,
+      maxTotalScore: 5100,
+      localRankPrefix: "iroguesser_paintings_dungeon_local_weekly_ranking_",
+      weeklyRegPrefix: "iroguesser_paintings_dungeon_weekly_reg_",
+      weeklyLockKey: "iroguesser_paintings_dungeon_weekly_lock",
+      lockedMessage:
+        "満点（50Fノーミス完全制覇）10名達成のため、今週のランキング更新は終了しました（次回リセット：日曜 0:00）",
+    },
+  };
+
   const MAX_NAME_WIDTH = 20;
   const CACHE_TTL_MS = 60 * 1000;
   const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-  const LOCAL_RANK_PREFIX = "iroguesser_paintings_dungeon_local_weekly_ranking_";
   const PLAYER_ID_KEY = "iroguesser_paintings_dungeon_player_id";
-  const WEEKLY_REG_PREFIX = "iroguesser_paintings_dungeon_weekly_reg_";
-  const WEEKLY_LOCK_KEY = "iroguesser_paintings_dungeon_weekly_lock";
-  const LOCKED_MESSAGE =
-    "満点（50Fノーミス完全制覇）10名達成のため、今週のランキング更新は終了しました（次回リセット：日曜 0:00）";
 
   const cacheByWeek = new Map();
   let sdkPromise = null;
 
-  function getCollectionName() {
+  function normalizeMode(mode) {
+    return mode === "normal" ? "normal" : "dungeon";
+  }
+
+  function getModeConfig(mode = "dungeon") {
+    return MODES[normalizeMode(mode)];
+  }
+
+  function getCollectionName(mode = "dungeon") {
+    const mCfg = getModeConfig(mode);
     const cfg = window.IRO_FIREBASE_CONFIG;
-    if (
-      cfg &&
-      typeof cfg.collectionName === "string" &&
-      cfg.collectionName.trim().length > 0
-    ) {
-      return cfg.collectionName.trim();
+    if (cfg && typeof cfg === "object") {
+      const specific = cfg[mCfg.configKey];
+      if (typeof specific === "string" && specific.trim().length > 0) {
+        return specific.trim();
+      }
+      if (
+        mCfg.mode === "dungeon" &&
+        typeof cfg.collectionName === "string" &&
+        cfg.collectionName.trim().length > 0
+      ) {
+        return cfg.collectionName.trim();
+      }
     }
-    return DEFAULT_COLLECTION_NAME;
+    return mCfg.defaultCollection;
+  }
+
+  function getLockedMessage(mode = "dungeon") {
+    return getModeConfig(mode).lockedMessage;
+  }
+
+  function getMinQualifyScore(mode = "dungeon") {
+    return getModeConfig(mode).minQualifyScore;
+  }
+
+  function getMaxTotalScore(mode = "dungeon") {
+    return getModeConfig(mode).maxTotalScore;
   }
 
   // JST基準で直近の日曜日（getUTCDay() === 0）の日付文字列 YYYY-MM-DD を返す
@@ -101,9 +147,10 @@
     }
   }
 
-  function getWeeklyRegistration(weekId = getJstWeekKey()) {
+  function getWeeklyRegistration(weekId = getJstWeekKey(), mode = "dungeon") {
+    const cfg = getModeConfig(mode);
     try {
-      const raw = window.localStorage.getItem(`${WEEKLY_REG_PREFIX}${weekId}`);
+      const raw = window.localStorage.getItem(`${cfg.weeklyRegPrefix}${weekId}`);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (
@@ -120,10 +167,11 @@
     }
   }
 
-  function saveWeeklyRegistration(weekId, info) {
+  function saveWeeklyRegistration(weekId, info, mode = "dungeon") {
+    const cfg = getModeConfig(mode);
     try {
       window.localStorage.setItem(
-        `${WEEKLY_REG_PREFIX}${weekId}`,
+        `${cfg.weeklyRegPrefix}${weekId}`,
         JSON.stringify(info)
       );
     } catch (_err) {
@@ -245,36 +293,39 @@
       .slice(0, 10);
   }
 
-  function isEntriesLocked(entries) {
+  function isEntriesLocked(entries, mode = "dungeon") {
+    const cfg = getModeConfig(mode);
     return (
       Array.isArray(entries) &&
       entries.length >= 10 &&
-      Number(entries[9] && entries[9].score) >= MAX_TOTAL_SCORE
+      Number(entries[9] && entries[9].score) >= cfg.maxTotalScore
     );
   }
 
-  function getWeeklyLock(weekId = getJstWeekKey()) {
+  function getWeeklyLock(weekId = getJstWeekKey(), mode = "dungeon") {
+    const cfg = getModeConfig(mode);
     try {
-      const raw = window.localStorage.getItem(WEEKLY_LOCK_KEY);
+      const raw = window.localStorage.getItem(cfg.weeklyLockKey);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || parsed.locked !== true || parsed.weekId !== weekId) {
         return null;
       }
       const entries = normalizeEntries(parsed.entries);
-      if (!isEntriesLocked(entries)) return null;
-      return { weekId, entries, locked: true };
+      if (!isEntriesLocked(entries, cfg.mode)) return null;
+      return { weekId, entries, locked: true, rankMode: cfg.mode };
     } catch (_err) {
       return null;
     }
   }
 
-  function saveWeeklyLock(weekId, entries) {
+  function saveWeeklyLock(weekId, entries, mode = "dungeon") {
+    const cfg = getModeConfig(mode);
     const normalized = normalizeEntries(entries);
-    if (!isEntriesLocked(normalized)) return false;
+    if (!isEntriesLocked(normalized, cfg.mode)) return false;
     try {
       window.localStorage.setItem(
-        WEEKLY_LOCK_KEY,
+        cfg.weeklyLockKey,
         JSON.stringify({ weekId, entries: normalized, locked: true })
       );
       return true;
@@ -283,9 +334,10 @@
     }
   }
 
-  function loadLocalEntries(weekId) {
+  function loadLocalEntries(weekId, mode = "dungeon") {
+    const cfg = getModeConfig(mode);
     try {
-      const raw = window.localStorage.getItem(`${LOCAL_RANK_PREFIX}${weekId}`);
+      const raw = window.localStorage.getItem(`${cfg.localRankPrefix}${weekId}`);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       return normalizeEntries(parsed && parsed.entries);
@@ -294,10 +346,11 @@
     }
   }
 
-  function saveLocalEntries(weekId, entries) {
+  function saveLocalEntries(weekId, entries, mode = "dungeon") {
+    const cfg = getModeConfig(mode);
     try {
       window.localStorage.setItem(
-        `${LOCAL_RANK_PREFIX}${weekId}`,
+        `${cfg.localRankPrefix}${weekId}`,
         JSON.stringify({ entries })
       );
     } catch (_err) {
@@ -305,27 +358,31 @@
     }
   }
 
-  async function fetchWeeklyRanking(forceRefresh = false) {
+  async function fetchWeeklyRanking(forceRefresh = false, mode = "dungeon") {
+    const cfg = getModeConfig(mode);
     const weekId = getJstWeekKey();
+    const cacheKey = `${cfg.mode}:${weekId}`;
 
     // 満点10名ロック済みの場合はFirestore参照を一切行わずlocalStorage確定TOP10のみを返す
-    const lock = getWeeklyLock(weekId);
+    const lock = getWeeklyLock(weekId, cfg.mode);
     if (lock) {
       const result = {
         weekId,
+        rankMode: cfg.mode,
         entries: lock.entries.slice(),
         mode: "locked_cache",
         locked: true,
         fromCache: true,
       };
-      cacheByWeek.set(weekId, { ...result, fetchedAt: Date.now() });
+      cacheByWeek.set(cacheKey, { ...result, fetchedAt: Date.now() });
       return result;
     }
 
-    const cached = cacheByWeek.get(weekId);
+    const cached = cacheByWeek.get(cacheKey);
     if (!forceRefresh && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
       return {
         weekId,
+        rankMode: cfg.mode,
         entries: cached.entries.slice(),
         mode: cached.mode,
         locked: Boolean(cached.locked),
@@ -334,55 +391,60 @@
     }
 
     if (!isFirebaseConfigured()) {
-      const entries = loadLocalEntries(weekId);
-      const locked = isEntriesLocked(entries);
-      if (locked) saveWeeklyLock(weekId, entries);
+      const entries = loadLocalEntries(weekId, cfg.mode);
+      const locked = isEntriesLocked(entries, cfg.mode);
+      if (locked) saveWeeklyLock(weekId, entries, cfg.mode);
       const result = {
         weekId,
+        rankMode: cfg.mode,
         entries,
         mode: "local_demo",
         locked,
         fetchedAt: Date.now(),
       };
-      cacheByWeek.set(weekId, result);
+      cacheByWeek.set(cacheKey, result);
       return { ...result, entries: entries.slice(), fromCache: false };
     }
 
     try {
       const { db, fsMod } = await ensureFirestore();
-      const ref = fsMod.doc(db, getCollectionName(), weekId);
+      const ref = fsMod.doc(db, getCollectionName(cfg.mode), weekId);
       const snap = await fsMod.getDoc(ref);
       const entries = snap.exists() ? normalizeEntries(snap.data().entries) : [];
-      const locked = isEntriesLocked(entries);
-      if (locked) saveWeeklyLock(weekId, entries);
+      const locked = isEntriesLocked(entries, cfg.mode);
+      if (locked) saveWeeklyLock(weekId, entries, cfg.mode);
       const result = {
         weekId,
+        rankMode: cfg.mode,
         entries,
         mode: "firestore",
         locked,
         fetchedAt: Date.now(),
       };
-      cacheByWeek.set(weekId, result);
+      cacheByWeek.set(cacheKey, result);
       return { ...result, entries: entries.slice(), fromCache: false };
     } catch (_err) {
       const fallbackEntries = cached
         ? cached.entries.slice()
-        : loadLocalEntries(weekId);
+        : loadLocalEntries(weekId, cfg.mode);
       return {
         weekId,
+        rankMode: cfg.mode,
         entries: fallbackEntries,
         mode: "offline",
-        locked: isEntriesLocked(fallbackEntries),
+        locked: isEntriesLocked(fallbackEntries, cfg.mode),
         fromCache: false,
       };
     }
   }
 
-  async function submitWeeklyRanking({ name, score, title }) {
+  async function submitWeeklyRanking({ mode = "dungeon", name, score, title }) {
+    const cfg = getModeConfig(mode);
     const intScore = Math.round(Number(score) || 0);
-    if (intScore < MIN_QUALIFY_SCORE || intScore > MAX_TOTAL_SCORE) {
+    if (intScore < cfg.minQualifyScore || intScore > cfg.maxTotalScore) {
       return {
         ok: false,
+        rankMode: cfg.mode,
         reason: "below_threshold",
         ranked: false,
         rank: -1,
@@ -392,10 +454,12 @@
     }
 
     const weekId = getJstWeekKey();
-    const lock = getWeeklyLock(weekId);
+    const cacheKey = `${cfg.mode}:${weekId}`;
+    const lock = getWeeklyLock(weekId, cfg.mode);
     if (lock) {
       return {
         ok: false,
+        rankMode: cfg.mode,
         reason: "week_locked",
         locked: true,
         ranked: false,
@@ -417,11 +481,12 @@
     };
 
     if (!isFirebaseConfigured()) {
-      const current = loadLocalEntries(weekId);
-      if (isEntriesLocked(current)) {
-        saveWeeklyLock(weekId, current);
+      const current = loadLocalEntries(weekId, cfg.mode);
+      if (isEntriesLocked(current, cfg.mode)) {
+        saveWeeklyLock(weekId, current, cfg.mode);
         return {
           ok: false,
+          rankMode: cfg.mode,
           reason: "week_locked",
           locked: true,
           ranked: false,
@@ -446,34 +511,40 @@
         next[rankIdx].updatedAt === newEntry.updatedAt;
 
       if (updatedMine) {
-        saveLocalEntries(weekId, next);
+        saveLocalEntries(weekId, next, cfg.mode);
       }
 
-      const locked = isEntriesLocked(next);
-      if (locked) saveWeeklyLock(weekId, next);
+      const locked = isEntriesLocked(next, cfg.mode);
+      if (locked) saveWeeklyLock(weekId, next, cfg.mode);
 
-      const prevReg = getWeeklyRegistration(weekId);
-      saveWeeklyRegistration(weekId, {
-        playerId,
-        name: safeName,
-        score: Math.max(intScore, (prevReg && prevReg.score) || 0),
-      });
-
-      const mode = "local_demo";
-      cacheByWeek.set(weekId, {
+      const prevReg = getWeeklyRegistration(weekId, cfg.mode);
+      saveWeeklyRegistration(
         weekId,
+        {
+          playerId,
+          name: safeName,
+          score: Math.max(intScore, (prevReg && prevReg.score) || 0),
+        },
+        cfg.mode
+      );
+
+      const resMode = "local_demo";
+      cacheByWeek.set(cacheKey, {
+        weekId,
+        rankMode: cfg.mode,
         entries: next,
-        mode,
+        mode: resMode,
         locked,
         fetchedAt: Date.now(),
       });
       return {
         ok: true,
+        rankMode: cfg.mode,
         ranked: rankIdx >= 0,
         rank: rankIdx >= 0 ? rankIdx + 1 : -1,
         entries: next.slice(),
         weekId,
-        mode,
+        mode: resMode,
         locked,
         playerId,
         name: safeName,
@@ -482,14 +553,14 @@
 
     try {
       const { db, fsMod } = await ensureFirestore();
-      const ref = fsMod.doc(db, getCollectionName(), weekId);
+      const ref = fsMod.doc(db, getCollectionName(cfg.mode), weekId);
       let rankIdx = -1;
       let lockedByServer = false;
 
       const finalEntries = await fsMod.runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
         const current = snap.exists() ? normalizeEntries(snap.data().entries) : [];
-        if (isEntriesLocked(current)) {
+        if (isEntriesLocked(current, cfg.mode)) {
           lockedByServer = true;
           return current;
         }
@@ -509,12 +580,13 @@
         return current;
       });
 
-      const locked = lockedByServer || isEntriesLocked(finalEntries);
-      if (locked) saveWeeklyLock(weekId, finalEntries);
+      const locked = lockedByServer || isEntriesLocked(finalEntries, cfg.mode);
+      if (locked) saveWeeklyLock(weekId, finalEntries, cfg.mode);
 
       if (lockedByServer) {
-        cacheByWeek.set(weekId, {
+        cacheByWeek.set(cacheKey, {
           weekId,
+          rankMode: cfg.mode,
           entries: finalEntries,
           mode: "locked_cache",
           locked: true,
@@ -522,6 +594,7 @@
         });
         return {
           ok: false,
+          rankMode: cfg.mode,
           reason: "week_locked",
           locked: true,
           ranked: false,
@@ -534,28 +607,34 @@
         };
       }
 
-      const prevReg = getWeeklyRegistration(weekId);
-      saveWeeklyRegistration(weekId, {
-        playerId,
-        name: safeName,
-        score: Math.max(intScore, (prevReg && prevReg.score) || 0),
-      });
-
-      const mode = "firestore";
-      cacheByWeek.set(weekId, {
+      const prevReg = getWeeklyRegistration(weekId, cfg.mode);
+      saveWeeklyRegistration(
         weekId,
+        {
+          playerId,
+          name: safeName,
+          score: Math.max(intScore, (prevReg && prevReg.score) || 0),
+        },
+        cfg.mode
+      );
+
+      const resMode = "firestore";
+      cacheByWeek.set(cacheKey, {
+        weekId,
+        rankMode: cfg.mode,
         entries: finalEntries,
-        mode,
+        mode: resMode,
         locked,
         fetchedAt: Date.now(),
       });
       return {
         ok: true,
+        rankMode: cfg.mode,
         ranked: rankIdx >= 0,
         rank: rankIdx >= 0 ? rankIdx + 1 : -1,
         entries: finalEntries.slice(),
         weekId,
-        mode,
+        mode: resMode,
         locked,
         playerId,
         name: safeName,
@@ -563,6 +642,7 @@
     } catch (_err) {
       return {
         ok: false,
+        rankMode: cfg.mode,
         reason: "network_error",
         ranked: false,
         rank: -1,
@@ -576,16 +656,27 @@
     }
   }
 
-  async function autoUpdateWeeklyRankingIfHigher({ score, title }) {
+  async function autoUpdateWeeklyRankingIfHigher({
+    mode = "dungeon",
+    score,
+    title,
+  }) {
+    const cfg = getModeConfig(mode);
     const intScore = Math.round(Number(score) || 0);
-    if (intScore < MIN_QUALIFY_SCORE || intScore > MAX_TOTAL_SCORE) {
-      return { ok: false, skipped: true, reason: "below_threshold" };
+    if (intScore < cfg.minQualifyScore || intScore > cfg.maxTotalScore) {
+      return {
+        ok: false,
+        rankMode: cfg.mode,
+        skipped: true,
+        reason: "below_threshold",
+      };
     }
     const weekId = getJstWeekKey();
-    const lock = getWeeklyLock(weekId);
+    const lock = getWeeklyLock(weekId, cfg.mode);
     if (lock) {
       return {
         ok: false,
+        rankMode: cfg.mode,
         skipped: true,
         reason: "week_locked",
         locked: true,
@@ -594,14 +685,20 @@
       };
     }
     const playerId = getPlayerId();
-    const prev = getWeeklyRegistration(weekId);
+    const prev = getWeeklyRegistration(weekId, cfg.mode);
     if (!prev || prev.playerId !== playerId) {
-      return { ok: false, skipped: true, reason: "not_registered_this_week" };
+      return {
+        ok: false,
+        rankMode: cfg.mode,
+        skipped: true,
+        reason: "not_registered_this_week",
+      };
     }
     if (intScore <= prev.score) {
-      return { ok: true, skipped: true, reason: "not_higher", prev };
+      return { ok: true, rankMode: cfg.mode, skipped: true, reason: "not_higher", prev };
     }
     const res = await submitWeeklyRanking({
+      mode: cfg.mode,
       name: prev.name,
       score: intScore,
       title,
@@ -610,11 +707,17 @@
   }
 
   window.IroGuesserRanking = {
-    MIN_QUALIFY_SCORE,
-    MAX_TOTAL_SCORE,
+    MIN_QUALIFY_SCORE: MODES.dungeon.minQualifyScore,
+    MAX_TOTAL_SCORE: MODES.dungeon.maxTotalScore,
+    NORMAL_MIN_QUALIFY_SCORE: MODES.normal.minQualifyScore,
+    NORMAL_MAX_TOTAL_SCORE: MODES.normal.maxTotalScore,
     MAX_NAME_WIDTH,
-    LOCKED_MESSAGE,
+    LOCKED_MESSAGE: MODES.dungeon.lockedMessage,
+    getModeConfig,
     getCollectionName,
+    getLockedMessage,
+    getMinQualifyScore,
+    getMaxTotalScore,
     getJstWeekKey,
     getJstWeeklyCountdown,
     getPlayerId,

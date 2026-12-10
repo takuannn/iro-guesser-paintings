@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Iro-Guesser -名画編-</title>
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
   <div class="app-shell">
@@ -82,9 +82,15 @@
           <div class="reveal-info-col">
             <div class="reveal-score-row">
               <div id="reveal-score-normal" class="reveal-score-left">
-                <span id="round-score-num" class="round-score-num">0</span>
-                <span class="round-score-unit">pt</span>
-                <span id="badge-perfect" class="badge-perfect hidden">PERFECT!</span>
+                <div class="reveal-score-top">
+                  <span id="round-score-num" class="round-score-num">0</span>
+                  <span class="round-score-unit">pt</span>
+                  <span id="badge-perfect" class="badge-perfect is-gold hidden">PERFECT!</span>
+                </div>
+                <div id="reveal-breakdown-pills" class="reveal-breakdown-pills">
+                  <span id="pill-base-score" class="score-pill score-pill-base">色一致 0</span>
+                  <span id="pill-speed-bonus" class="score-pill score-pill-speed">0.0秒</span>
+                </div>
               </div>
               <div id="reveal-status-dungeon" class="reveal-dungeon-left hidden">
                 <span id="dungeon-perfect-badge" class="badge-perfect hidden">PERFECT!</span>
@@ -122,7 +128,7 @@
           </div>
           <div class="final-score-line">
             <span id="final-total" class="final-total">0</span>
-            <span class="final-max">/ 300 pt</span>
+            <span class="final-max">/ 15,000 pt</span>
           </div>
           <div class="final-bar-track">
             <div id="final-bar-fill" class="final-bar-fill" style="width: 0%"></div>
@@ -134,6 +140,34 @@
         </div>
 
         <div id="final-list" class="final-list"></div>
+
+        <!-- ノーマル専用 ウィークリー世界ランキング登録枠 -->
+        <div id="normal-ranking-qualify-box" class="ranking-qualify-box">
+          <div id="normal-ranking-form-wrap" class="ranking-form-wrap hidden">
+            <div class="ranking-qualify-head">🏆 13,000pt到達！世界TOP10に挑戦</div>
+            <div class="ranking-input-row">
+              <input
+                id="input-normal-player-name"
+                class="ranking-name-input"
+                type="text"
+                placeholder="ニックネーム（全角10 / 半角20）"
+                autocomplete="nickname"
+              />
+              <span id="normal-name-width-counter" class="name-width-counter">0/20</span>
+            </div>
+            <button id="btn-submit-normal-ranking" type="button" class="btn-register-rank">ランキングに登録</button>
+            <p id="normal-ranking-submit-status" class="ranking-submit-status hidden"></p>
+          </div>
+          <div id="normal-ranking-auto-wrap" class="ranking-auto-wrap hidden">
+            <p id="normal-ranking-auto-text" class="ranking-auto-text"></p>
+          </div>
+          <div id="normal-ranking-locked-wrap" class="ranking-locked-wrap hidden">
+            <p id="normal-ranking-locked-text" class="ranking-locked-text"></p>
+          </div>
+          <div id="normal-ranking-encourage-wrap" class="ranking-encourage-wrap hidden">
+            <p id="normal-ranking-encourage-text" class="ranking-encourage-text"></p>
+          </div>
+        </div>
 
         <button id="btn-play-again" type="button" class="btn-primary btn-final-main">もう一度</button>
 
@@ -175,14 +209,14 @@
           </div>
         </div>
 
-        <!-- 敗因となった作品（途中敗退時のみ） -->
+        <!-- 最終問題（途中終了時のみ） -->
         <div id="dungeon-defeat-card" class="dungeon-defeat-card hidden">
           <div class="dungeon-defeat-head">
-            <span class="dungeon-defeat-label">敗因となった作品</span>
+            <span class="dungeon-defeat-label">最終問題</span>
             <span id="dungeon-defeat-damage" class="dungeon-damage-badge">❤︎ -1.0</span>
           </div>
           <div class="dungeon-defeat-body">
-            <img id="dungeon-defeat-img" class="dungeon-defeat-img" alt="敗因作品" />
+            <img id="dungeon-defeat-img" class="dungeon-defeat-img" alt="最終問題" />
             <div class="dungeon-defeat-info">
               <div id="dungeon-defeat-title" class="dungeon-defeat-title">---</div>
               <div id="dungeon-defeat-artist" class="dungeon-defeat-artist">---</div>
@@ -293,9 +327,15 @@
         </div>
         <div class="reveal-score-row">
           <div id="history-detail-normal-wrap" class="reveal-score-left">
-            <span id="history-detail-score" class="round-score-num">0</span>
-            <span class="round-score-unit">pt</span>
-            <span id="history-detail-perfect" class="badge-perfect hidden">PERFECT!</span>
+            <div class="reveal-score-top">
+              <span id="history-detail-score" class="round-score-num">0</span>
+              <span class="round-score-unit">pt</span>
+              <span id="history-detail-perfect" class="badge-perfect is-gold hidden">PERFECT!</span>
+            </div>
+            <div id="history-detail-breakdown" class="reveal-breakdown-pills">
+              <span id="history-pill-base-score" class="score-pill score-pill-base">色一致 0</span>
+              <span id="history-pill-speed-bonus" class="score-pill score-pill-speed">0.0秒</span>
+            </div>
           </div>
           <div id="history-detail-dungeon-wrap" class="reveal-dungeon-left hidden">
             <span id="history-detail-floor-tag" class="hud-chip">1F</span>
@@ -318,12 +358,16 @@
     </div>
   </div>
 
-  <!-- モーダル: ダンジョンウィークリー世界ランキング -->
+  <!-- モーダル: ウィークリー世界ランキング（ノーマル / ダンジョン タブ切替） -->
   <div id="modal-ranking" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ranking-modal-title">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="ranking-modal-title" class="modal-title">🏆 世界ランキング TOP10（ダンジョン）</h2>
+        <h2 id="ranking-modal-title" class="modal-title">🏆 世界ランキング TOP10</h2>
         <button id="btn-close-ranking" type="button" class="modal-close-btn" aria-label="閉じる">✕</button>
+      </div>
+      <div class="history-tabs" role="tablist" aria-label="ランキングモード切替">
+        <button id="tab-ranking-normal" type="button" class="history-tab is-active" role="tab" aria-selected="true">ノーマル</button>
+        <button id="tab-ranking-dungeon" type="button" class="history-tab" role="tab" aria-selected="false">ダンジョン</button>
       </div>
       <div class="ranking-countdown-banner">
         <span>毎週日曜 0:00 (JST) リセット</span>
@@ -346,7 +390,7 @@
       <div class="confirm-modes-box">
         <div id="confirm-mode-normal" class="confirm-mode-item">
           <div class="confirm-mode-name">ノーマルモード</div>
-          <div class="confirm-mode-desc">3問チャレンジ（300点満点）。正解に近い色ほど高得点。</div>
+          <div class="confirm-mode-desc">3問チャレンジ（15,000点満点）。色の近さと解答スピードで採点。世界ランク対応。</div>
         </div>
         <div id="confirm-mode-dungeon" class="confirm-mode-item">
           <div class="confirm-mode-name">ダンジョンモード</div>
@@ -357,8 +401,8 @@
         <div id="confirm-rule-ring" class="confirm-rule-ring" aria-hidden="true"></div>
         <div class="confirm-rule-text">
           <div class="confirm-rule-heading">色が近いほど高得点・低ダメージ</div>
-          <div class="confirm-rule-line">真上（正解）：100pt ／ ダメージなし</div>
-          <div class="confirm-rule-line">1つ離れるごとに：-10pt ／ ❤︎ -0.5</div>
+          <div class="confirm-rule-line">真上（正解）：4,500pt＋速答 ／ ダメージなし</div>
+          <div class="confirm-rule-line">1つ離れるごとに：-500pt ／ ❤︎ -0.5</div>
         </div>
       </div>
       <div class="confirm-actions">
@@ -368,9 +412,9 @@
     </div>
   </div>
 
-  <script src="paintings.js?v=7"></script>
-  <script src="firebase-config.js?v=7"></script>
-  <script src="ranking.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="paintings.js?v=8"></script>
+  <script src="firebase-config.js?v=8"></script>
+  <script src="ranking.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

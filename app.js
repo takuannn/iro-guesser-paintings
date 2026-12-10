@@ -5,17 +5,23 @@
   const DUNGEON_FLOORS = 50;
   const DUNGEON_MAX_HP = 10; // ハート5個 × 半個単位(2) = 10
   const DUNGEON_RANK_QUALIFY_FLOORS = 10;
-  const MAX_ROUND_SCORE = 100;
+  const MAX_ROUND_SCORE = 5000;
   const MAX_TOTAL_SCORE = TOTAL_ROUNDS * MAX_ROUND_SCORE;
+  const NORMAL_BASE_MAX = 4500;
+  const NORMAL_SPEED_MAX = 500;
+  const NORMAL_SPEED_GRACE_SEC = 2.0;
+  const NORMAL_SPEED_ZERO_SEC = 12.0;
+  const NORMAL_RANK_QUALIFY_SCORE = 13000;
   const MAX_HISTORY_ITEMS = 10;
   const RECENT_PAINTINGS_MAX = 15;
   const SAMPLE_MAX_W = 600;
   const SAMPLE_MAX_H = 450;
 
-  const HISTORY_STORAGE_KEY = "iroguesser_paintings_v2_history";
-  const RECENT_PAINTINGS_STORAGE_KEY = "iroguesser_paintings_v2_recent_ids";
+  const HISTORY_STORAGE_KEY = "iroguesser_paintings_normal_v3_history";
+  const RECENT_PAINTINGS_STORAGE_KEY = "iroguesser_paintings_normal_v3_recent_ids";
   const DUNGEON_HISTORY_STORAGE_KEY = "iroguesser_paintings_dungeon_history_v1";
-  const PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_dungeon_player_name";
+  const PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_player_name";
+  const LEGACY_DUNGEON_PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_dungeon_player_name";
   const LEGACY_PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_v2_player_name";
   const PERFECT_HEAL_TEXT = "❤︎ +0.5";
   const PUBLIC_URL = "https://takuannn.github.io/iro-guesser-paintings/";
@@ -70,6 +76,8 @@
   const revealScoreNormal = document.getElementById("reveal-score-normal");
   const roundScoreNum = document.getElementById("round-score-num");
   const badgePerfect = document.getElementById("badge-perfect");
+  const pillBaseScore = document.getElementById("pill-base-score");
+  const pillSpeedBonus = document.getElementById("pill-speed-bonus");
   const revealStatusDungeon = document.getElementById("reveal-status-dungeon");
   const dungeonPerfectBadge = document.getElementById("dungeon-perfect-badge");
   const dungeonHealBadge = document.getElementById("dungeon-heal-badge");
@@ -83,12 +91,23 @@
   const paletteGrid = document.getElementById("palette-grid");
   const btnAction = document.getElementById("btn-action");
 
-  // 通常リザルトDOM（世界ランク要素なし）
+  // 通常リザルトDOM
   const badgeNewRecord = document.getElementById("badge-new-record");
   const finalTotal = document.getElementById("final-total");
   const finalBarFill = document.getElementById("final-bar-fill");
   const finalRankTitle = document.getElementById("final-rank-title");
   const finalList = document.getElementById("final-list");
+  const normalRankingFormWrap = document.getElementById("normal-ranking-form-wrap");
+  const normalRankingAutoWrap = document.getElementById("normal-ranking-auto-wrap");
+  const normalRankingAutoText = document.getElementById("normal-ranking-auto-text");
+  const normalRankingLockedWrap = document.getElementById("normal-ranking-locked-wrap");
+  const normalRankingLockedText = document.getElementById("normal-ranking-locked-text");
+  const normalRankingEncourageWrap = document.getElementById("normal-ranking-encourage-wrap");
+  const normalRankingEncourageText = document.getElementById("normal-ranking-encourage-text");
+  const inputNormalPlayerName = document.getElementById("input-normal-player-name");
+  const normalNameWidthCounter = document.getElementById("normal-name-width-counter");
+  const btnSubmitNormalRanking = document.getElementById("btn-submit-normal-ranking");
+  const normalRankingSubmitStatus = document.getElementById("normal-ranking-submit-status");
   const btnStartDungeonCta = document.getElementById("btn-start-dungeon-cta");
   const btnPlayAgain = document.getElementById("btn-play-again");
   const btnShareX = document.getElementById("btn-share-x");
@@ -156,6 +175,9 @@
   const historyDetailNormalWrap = document.getElementById("history-detail-normal-wrap");
   const historyDetailScore = document.getElementById("history-detail-score");
   const historyDetailPerfect = document.getElementById("history-detail-perfect");
+  const historyDetailBreakdown = document.getElementById("history-detail-breakdown");
+  const historyPillBaseScore = document.getElementById("history-pill-base-score");
+  const historyPillSpeedBonus = document.getElementById("history-pill-speed-bonus");
   const historyDetailDungeonWrap = document.getElementById("history-detail-dungeon-wrap");
   const historyDetailFloorTag = document.getElementById("history-detail-floor-tag");
   const historyDetailDungeonPerfect = document.getElementById("history-detail-dungeon-perfect");
@@ -168,6 +190,8 @@
 
   const modalRanking = document.getElementById("modal-ranking");
   const btnCloseRanking = document.getElementById("btn-close-ranking");
+  const tabRankingNormal = document.getElementById("tab-ranking-normal");
+  const tabRankingDungeon = document.getElementById("tab-ranking-dungeon");
   const rankingCountdown = document.getElementById("ranking-countdown");
   const rankingLockedBanner = document.getElementById("ranking-locked-banner");
   const rankingModeNote = document.getElementById("ranking-mode-note");
@@ -191,11 +215,15 @@
     paletteItems: [],
     selectedPaletteIndex: null,
     currentPaintingData: null,
+    roundStartTime: 0,
     loadToken: 0,
     latestRecord: null,
     latestDungeonRecord: null,
+    normalRankingSubmittedThisRun: false,
     rankingSubmittedThisRun: false,
     historyTab: "normal",
+    rankingTab: "normal",
+    rankingFetchToken: 0,
     selectedDungeonRun: null,
     detailSource: "normal_list", // "normal_list" | "dungeon_floors"
     pendingModeSwitch: null,
@@ -486,6 +514,7 @@
     try {
       return (
         window.localStorage.getItem(PLAYER_NAME_STORAGE_KEY) ||
+        window.localStorage.getItem(LEGACY_DUNGEON_PLAYER_NAME_STORAGE_KEY) ||
         window.localStorage.getItem(LEGACY_PLAYER_NAME_STORAGE_KEY) ||
         ""
       );
@@ -563,37 +592,93 @@
     return { k, stepDiff, score };
   }
 
+  function calculateNormalRoundScore(hueIndex, elapsedSec = 0) {
+    const k = ((Math.round(Number(hueIndex) || 0) % 16) + 16) % 16;
+    const stepDiff = Math.min(k, 16 - k);
+    const baseScore = Math.max(500, NORMAL_BASE_MAX - stepDiff * 500);
+    const safeElapsed = Math.max(
+      0,
+      Math.round((Number(elapsedSec) || 0) * 10) / 10
+    );
+    let timeFactor = 0.0;
+    if (safeElapsed <= NORMAL_SPEED_GRACE_SEC) {
+      timeFactor = 1.0;
+    } else if (safeElapsed < NORMAL_SPEED_ZERO_SEC) {
+      timeFactor =
+        (NORMAL_SPEED_ZERO_SEC - safeElapsed) /
+        (NORMAL_SPEED_ZERO_SEC - NORMAL_SPEED_GRACE_SEC);
+    }
+    const speedBonus = Math.round(
+      NORMAL_SPEED_MAX * timeFactor * (baseScore / NORMAL_BASE_MAX)
+    );
+    const score = baseScore + speedBonus;
+    return {
+      k,
+      stepDiff,
+      elapsedSec: safeElapsed,
+      baseScore,
+      timeFactor,
+      speedBonus,
+      score,
+      isPerfect: score === MAX_ROUND_SCORE,
+    };
+  }
+
+  function applyBreakdownPills(baseEl, speedEl, detail) {
+    if (!baseEl || !speedEl) return;
+    const baseScore = Math.round(Number(detail.baseScore) || 0);
+    const speedBonus = Math.max(0, Math.round(Number(detail.speedBonus) || 0));
+    const elapsedSec = Math.max(
+      0,
+      Math.round((Number(detail.elapsedSec) || 0) * 10) / 10
+    );
+    const isExact = detail.stepDiff === 0 || baseScore >= NORMAL_BASE_MAX;
+
+    baseEl.textContent = `色一致 ${baseScore.toLocaleString()}`;
+    baseEl.classList.toggle("is-exact", isExact);
+
+    if (speedBonus > 0) {
+      speedEl.textContent = `速答 +${speedBonus.toLocaleString()} · ${elapsedSec.toFixed(
+        1
+      )}秒`;
+      speedEl.classList.add("is-bonus");
+    } else {
+      speedEl.textContent = `${elapsedSec.toFixed(1)}秒`;
+      speedEl.classList.remove("is-bonus");
+    }
+  }
+
   function getRankInfo(totalScore) {
-    if (totalScore >= 280) {
+    if (totalScore >= 14000) {
       return { title: "伝説の名画マスター", next: null };
     }
-    if (totalScore >= 260) {
+    if (totalScore >= 13000) {
       return {
         title: "特級美術鑑定士",
-        next: { title: "伝説の名画マスター", min: 280 },
+        next: { title: "伝説の名画マスター", min: 14000 },
       };
     }
-    if (totalScore >= 220) {
+    if (totalScore >= 11000) {
       return {
         title: "屈指の名画コレクター",
-        next: { title: "特級美術鑑定士", min: 260 },
+        next: { title: "特級美術鑑定士", min: 13000 },
       };
     }
-    if (totalScore >= 180) {
+    if (totalScore >= 9000) {
       return {
         title: "エリート名画マニア",
-        next: { title: "屈指の名画コレクター", min: 220 },
+        next: { title: "屈指の名画コレクター", min: 11000 },
       };
     }
-    if (totalScore >= 140) {
+    if (totalScore >= 7000) {
       return {
         title: "見習い鑑定士",
-        next: { title: "エリート名画マニア", min: 180 },
+        next: { title: "エリート名画マニア", min: 9000 },
       };
     }
     return {
       title: "期待のルーキー",
-      next: { title: "見習い鑑定士", min: 140 },
+      next: { title: "見習い鑑定士", min: 7000 },
     };
   }
 
@@ -935,6 +1020,7 @@
 
     state.paletteItems = [];
     state.selectedPaletteIndex = null;
+    state.roundStartTime = 0;
     paletteGrid.innerHTML = "";
     paletteGrid.classList.remove("is-revealed");
     revealRingWrap.innerHTML = "";
@@ -1060,6 +1146,7 @@
             if (state.mode === "normal") {
               recordRecentPaintingId(painting.id);
             }
+            state.roundStartTime = performance.now();
             state.phase = "guessing";
             prefetchNext();
           });
@@ -1079,7 +1166,7 @@
     }
   }
 
-  function submitCurrentGuess() {
+  function submitCurrentGuess(options = {}) {
     if (
       state.phase !== "guessing" ||
       !state.currentPaintingData ||
@@ -1096,7 +1183,15 @@
     const { painting, pin, ar } = state.currentPaintingData;
     const targetRgb = { ...pin.rgb };
     const guessRgb = { ...chosenItem.rgb };
-    const { stepDiff, score } = calculateHueStepScore(chosenItem.k);
+    const rawElapsedSec =
+      typeof options.elapsedSec === "number" && Number.isFinite(options.elapsedSec)
+        ? Math.max(0, options.elapsedSec)
+        : state.roundStartTime > 0
+          ? Math.max(0, (performance.now() - state.roundStartTime) / 1000)
+          : 0;
+    const normalCalc = calculateNormalRoundScore(chosenItem.k, rawElapsedSec);
+    const { stepDiff, baseScore, speedBonus, elapsedSec, score, isPerfect } =
+      normalCalc;
 
     const floorNum = state.roundIndex + 1;
     let damageText = "";
@@ -1129,6 +1224,9 @@
       guessHex: rgbToHex(guessRgb),
       targetHex: rgbToHex(targetRgb),
       stepDiff,
+      baseScore,
+      speedBonus,
+      elapsedSec,
       damageText,
       score,
     });
@@ -1167,7 +1265,13 @@
       revealStatusDungeon.classList.add("hidden");
       revealScoreNormal.classList.remove("hidden");
       roundScoreNum.textContent = score.toLocaleString();
-      badgePerfect.classList.toggle("hidden", score !== MAX_ROUND_SCORE);
+      badgePerfect.classList.toggle("hidden", !isPerfect);
+      applyBreakdownPills(pillBaseScore, pillSpeedBonus, {
+        baseScore,
+        speedBonus,
+        elapsedSec,
+        stepDiff,
+      });
     }
 
     chipGuess.style.backgroundColor = rgbStr(guessRgb);
@@ -1218,10 +1322,10 @@
   // --- SNSシェア・URL共通 ---
   function scoreToEmojiBlocks(score) {
     let greens = 0;
-    if (score >= 100) greens = 5;
-    else if (score >= 80) greens = 4;
-    else if (score >= 60) greens = 3;
-    else if (score >= 40) greens = 2;
+    if (score >= 4800) greens = 5;
+    else if (score >= 4000) greens = 4;
+    else if (score >= 3000) greens = 3;
+    else if (score >= 2000) greens = 2;
     else greens = 1;
     return "🟩".repeat(greens) + "⬜".repeat(5 - greens);
   }
@@ -1244,7 +1348,7 @@
 
   function buildShareText(record) {
     const lines = [
-      "Iro-Guesser -名画編-",
+      "Iro-Guesser -名画編-【ノーマルモード】",
       `🏆 ${record.totalScore.toLocaleString()} / ${MAX_TOTAL_SCORE.toLocaleString()} pt【${record.rankTitle}】`,
     ];
 
@@ -1284,7 +1388,7 @@
     return [
       "Iro-Guesser -名画編-【ダンジョンモード】",
       `${record.clearedFloors}F / ${DUNGEON_FLOORS}F【${rankTitle}】`,
-      `✨ PERFECT: ${record.perfectCount}回 ／ 敗因: ${emoji}${defeatTitle}`,
+      `✨ PERFECT: ${record.perfectCount}回 ／ 最終問題: ${emoji}${defeatTitle}`,
       "#IroGuesser",
       getSharePublicUrl(),
     ].join("\n");
@@ -1300,11 +1404,35 @@
     );
   }
 
-  // --- 通常モード最終リザルト（世界ランク機能一切なし） ---
-  function renderFinalScreen(record, isNewRecord) {
+  // --- 通常モード最終リザルト ＆ ウィークリー世界ランキング連動 ---
+  function updateNormalNameWidthCounter() {
+    const raw = inputNormalPlayerName.value;
+    const clamped = Ranking.clampDisplayWidth(raw, Ranking.MAX_NAME_WIDTH);
+    if (clamped !== raw) {
+      inputNormalPlayerName.value = clamped;
+    }
+    const w = Ranking.getDisplayWidth(clamped);
+    normalNameWidthCounter.textContent = `${w}/${Ranking.MAX_NAME_WIDTH}`;
+  }
+
+  function hideAllNormalFinalRankingWraps() {
+    normalRankingFormWrap.classList.add("hidden");
+    normalRankingAutoWrap.classList.add("hidden");
+    normalRankingLockedWrap.classList.add("hidden");
+    normalRankingEncourageWrap.classList.add("hidden");
+  }
+
+  function applyNormalFinalRankingLockedState() {
+    hideAllNormalFinalRankingWraps();
+    normalRankingLockedText.textContent = Ranking.getLockedMessage("normal");
+    normalRankingLockedWrap.classList.remove("hidden");
+  }
+
+  async function renderFinalScreen(record, isNewRecord) {
     state.mode = "normal";
     state.phase = "final";
     state.latestRecord = record;
+    state.normalRankingSubmittedThisRun = false;
     updateHeader();
 
     appCard.classList.add("is-final");
@@ -1356,6 +1484,63 @@
       shareText
     )}`;
     btnShareX.dataset.shareText = shareText;
+
+    hideAllNormalFinalRankingWraps();
+
+    if (Ranking.getWeeklyLock(undefined, "normal")) {
+      applyNormalFinalRankingLockedState();
+      return;
+    }
+
+    if (record.totalScore < NORMAL_RANK_QUALIFY_SCORE) {
+      normalRankingEncourageWrap.classList.remove("hidden");
+      const needed = Math.max(
+        1,
+        NORMAL_RANK_QUALIFY_SCORE - record.totalScore
+      );
+      normalRankingEncourageText.textContent = `あと ${needed.toLocaleString()} pt で昇格＆世界ランク挑戦権！`;
+      return;
+    }
+
+    const weekReg = Ranking.getWeeklyRegistration(undefined, "normal");
+    const myPlayerId = Ranking.getPlayerId();
+    if (!weekReg || weekReg.playerId !== myPlayerId) {
+      normalRankingFormWrap.classList.remove("hidden");
+      normalRankingSubmitStatus.classList.add("hidden");
+      btnSubmitNormalRanking.disabled = false;
+      btnSubmitNormalRanking.textContent = "ランキングに登録";
+      inputNormalPlayerName.disabled = false;
+      inputNormalPlayerName.value = Ranking.clampDisplayWidth(
+        loadSavedPlayerName(),
+        Ranking.MAX_NAME_WIDTH
+      );
+      updateNormalNameWidthCounter();
+      return;
+    }
+
+    normalRankingAutoWrap.classList.remove("hidden");
+    if (record.totalScore > weekReg.score) {
+      normalRankingAutoText.textContent = "今週の世界ランキングを更新中...";
+      const res = await Ranking.autoUpdateWeeklyRankingIfHigher({
+        mode: "normal",
+        score: record.totalScore,
+        title: record.rankTitle,
+      });
+      if (res.locked || res.reason === "week_locked") {
+        applyNormalFinalRankingLockedState();
+        return;
+      }
+      if (res.ok && !res.skipped) {
+        normalRankingAutoText.textContent = `今週の世界ランキングを更新しました！（登録名：${res.name}）`;
+      } else {
+        normalRankingAutoText.textContent =
+          "通信エラーのため記録更新を送信できませんでした。";
+      }
+    } else {
+      normalRankingAutoText.textContent = `今週の世界ランキング登録済み（登録名：${
+        weekReg.name
+      } ／ 最高 ${Number(weekReg.score || 0).toLocaleString()} pt）`;
+    }
   }
 
   function finishGame() {
@@ -1371,6 +1556,10 @@
       targetRgb: { ...item.targetRgb },
       guessHex: item.guessHex,
       targetHex: item.targetHex,
+      stepDiff: item.stepDiff,
+      baseScore: item.baseScore,
+      speedBonus: item.speedBonus,
+      elapsedSec: item.elapsedSec,
       score: item.score,
     }));
     const gameEntry = {
@@ -1403,7 +1592,7 @@
 
   function applyFinalRankingLockedState() {
     hideAllFinalRankingWraps();
-    rankingLockedText.textContent = Ranking.LOCKED_MESSAGE;
+    rankingLockedText.textContent = Ranking.getLockedMessage("dungeon");
     rankingLockedWrap.classList.remove("hidden");
   }
 
@@ -1484,12 +1673,12 @@
 
     hideAllFinalRankingWraps();
 
-    if (Ranking.getWeeklyLock()) {
+    if (Ranking.getWeeklyLock(undefined, "dungeon")) {
       applyFinalRankingLockedState();
       return;
     }
 
-    if (record.dungeonScore < Ranking.MIN_QUALIFY_SCORE) {
+    if (record.dungeonScore < Ranking.getMinQualifyScore("dungeon")) {
       rankingEncourageWrap.classList.remove("hidden");
       const neededFloors = Math.max(
         1,
@@ -1499,7 +1688,7 @@
       return;
     }
 
-    const weekReg = Ranking.getWeeklyRegistration();
+    const weekReg = Ranking.getWeeklyRegistration(undefined, "dungeon");
     const myPlayerId = Ranking.getPlayerId();
     if (!weekReg || weekReg.playerId !== myPlayerId) {
       rankingFormWrap.classList.remove("hidden");
@@ -1519,6 +1708,7 @@
     if (record.dungeonScore > weekReg.score) {
       rankingAutoText.textContent = "今週の世界ランキングを更新中...";
       const res = await Ranking.autoUpdateWeeklyRankingIfHigher({
+        mode: "dungeon",
         score: record.dungeonScore,
         title: "",
       });
@@ -1646,11 +1836,33 @@
     const score =
       typeof rawRound.score === "number" && Number.isFinite(rawRound.score)
         ? Math.round(rawRound.score)
-        : 20;
+        : 500;
     const stepDiff =
       typeof rawRound.stepDiff === "number" && Number.isFinite(rawRound.stepDiff)
         ? Math.round(rawRound.stepDiff)
-        : Math.max(0, Math.round((100 - score) / 10));
+        : Math.max(
+            0,
+            Math.min(
+              8,
+              Math.round(
+                (NORMAL_BASE_MAX - Math.min(NORMAL_BASE_MAX, score)) / 500
+              )
+            )
+          );
+    const baseScore =
+      typeof rawRound.baseScore === "number" && Number.isFinite(rawRound.baseScore)
+        ? Math.round(rawRound.baseScore)
+        : Math.max(500, NORMAL_BASE_MAX - stepDiff * 500);
+    const speedBonus =
+      typeof rawRound.speedBonus === "number" &&
+      Number.isFinite(rawRound.speedBonus)
+        ? Math.max(0, Math.round(rawRound.speedBonus))
+        : Math.max(0, score - baseScore);
+    const elapsedSec =
+      typeof rawRound.elapsedSec === "number" &&
+      Number.isFinite(rawRound.elapsedSec)
+        ? Math.max(0, Math.round(rawRound.elapsedSec * 10) / 10)
+        : 0;
     const pin =
       rawRound.pin &&
       typeof rawRound.pin.x === "number" &&
@@ -1676,6 +1888,9 @@
       guessHex,
       targetHex,
       stepDiff,
+      baseScore,
+      speedBonus,
+      elapsedSec,
       damageText: stepDiff > 0 ? formatDamageText(stepDiff) : "",
       score,
     };
@@ -1756,6 +1971,7 @@
 
     if (isDungeonFloor) {
       historyDetailNormalWrap.classList.add("hidden");
+      historyDetailBreakdown.classList.add("hidden");
       historyDetailDungeonWrap.classList.remove("hidden");
       historyDetailFloorTag.textContent = `${detail.floor || 1}F`;
       if (detail.stepDiff === 0) {
@@ -1773,11 +1989,18 @@
     } else {
       historyDetailDungeonWrap.classList.add("hidden");
       historyDetailNormalWrap.classList.remove("hidden");
+      historyDetailBreakdown.classList.remove("hidden");
       historyDetailScore.textContent = detail.score.toLocaleString();
       historyDetailPerfect.classList.toggle(
         "hidden",
         detail.score !== MAX_ROUND_SCORE
       );
+      applyBreakdownPills(historyPillBaseScore, historyPillSpeedBonus, {
+        baseScore: detail.baseScore,
+        speedBonus: detail.speedBonus,
+        elapsedSec: detail.elapsedSec,
+        stepDiff: detail.stepDiff,
+      });
     }
 
     historyChipGuess.style.backgroundColor = rgbStr(detail.guessRgb);
@@ -2005,7 +2228,7 @@
       const perfEl = document.createElement("span");
       perfEl.textContent = run.allClear
         ? `✨ PERFECT: ${run.perfectCount || 0} / ${DUNGEON_FLOORS}`
-        : `✨ PERFECT: ${run.perfectCount || 0}回 ／ 敗因: ${
+        : `✨ PERFECT: ${run.perfectCount || 0}回 ／ 最終問題: ${
             (run.defeatRound && run.defeatRound.title) || "---"
           }`;
       const chev = document.createElement("span");
@@ -2045,14 +2268,27 @@
     showHistoryListView();
   }
 
-  // --- ダンジョン専用 世界ランキングモーダル ---
-  function renderRankingEntries(res) {
+  // --- ウィークリー世界ランキングモーダル（ノーマル / ダンジョン タブ切替） ---
+  function syncRankingTabs() {
+    const isDungeon = state.rankingTab === "dungeon";
+    tabRankingNormal.classList.toggle("is-active", !isDungeon);
+    tabRankingNormal.setAttribute("aria-selected", String(!isDungeon));
+    tabRankingDungeon.classList.toggle("is-active", isDungeon);
+    tabRankingDungeon.setAttribute("aria-selected", String(isDungeon));
+  }
+
+  function renderRankingEntries(res, rankMode = state.rankingTab) {
+    const tabMode = rankMode === "normal" ? "normal" : "dungeon";
     const isLocked = Boolean(res && res.locked);
     if (isLocked) {
-      rankingLockedBanner.textContent = Ranking.LOCKED_MESSAGE;
+      rankingLockedBanner.textContent = Ranking.getLockedMessage(tabMode);
       rankingLockedBanner.classList.remove("hidden");
-      if (state.mode === "dungeon" && state.phase === "final") {
-        applyFinalRankingLockedState();
+      if (state.phase === "final") {
+        if (tabMode === "normal" && state.mode === "normal") {
+          applyNormalFinalRankingLockedState();
+        } else if (tabMode === "dungeon" && state.mode === "dungeon") {
+          applyFinalRankingLockedState();
+        }
       }
     } else {
       rankingLockedBanner.classList.add("hidden");
@@ -2109,7 +2345,15 @@
       const scoreEl = document.createElement("span");
       scoreEl.className = "ranking-user-score";
       const intScore = Math.round(Number(entry.score) || 0);
-      if (intScore >= 5000) {
+      if (tabMode === "normal") {
+        if (entry.title) {
+          const titleEl = document.createElement("span");
+          titleEl.className = "ranking-user-title";
+          titleEl.textContent = entry.title;
+          userCol.appendChild(titleEl);
+        }
+        scoreEl.textContent = `${intScore.toLocaleString()} pt`;
+      } else if (intScore >= 5000) {
         const clearPill = document.createElement("span");
         clearPill.className = "ranking-clear-badge";
         clearPill.textContent = "50F";
@@ -2134,22 +2378,42 @@
     rankingCountdown.textContent = Ranking.getJstWeeklyCountdown();
   }
 
-  async function openRankingModal(prefetchedResult = null) {
+  async function loadAndRenderRankingTab(forceRefresh = false) {
+    const tabMode = state.rankingTab === "normal" ? "normal" : "dungeon";
+    const token = ++state.rankingFetchToken;
+    syncRankingTabs();
+    rankingList.innerHTML = '<div class="ranking-empty">読み込み中...</div>';
+    rankingLockedBanner.classList.add("hidden");
+    rankingModeNote.classList.add("hidden");
+    const res = await Ranking.fetchWeeklyRanking(forceRefresh, tabMode);
+    if (token !== state.rankingFetchToken || state.rankingTab !== tabMode) {
+      return;
+    }
+    renderRankingEntries(res, tabMode);
+  }
+
+  async function openRankingModal(prefetchedResult = null, initialTab = null) {
+    const resolvedTab =
+      initialTab === "normal" || initialTab === "dungeon"
+        ? initialTab
+        : prefetchedResult &&
+            (prefetchedResult.rankMode === "normal" ||
+              prefetchedResult.rankMode === "dungeon")
+          ? prefetchedResult.rankMode
+          : state.mode;
+    state.rankingTab = resolvedTab;
+    syncRankingTabs();
     modalRanking.classList.remove("hidden");
     updateCountdownDisplay();
     if (countdownTimer) clearInterval(countdownTimer);
     countdownTimer = setInterval(updateCountdownDisplay, 1000);
 
     if (prefetchedResult) {
-      renderRankingEntries(prefetchedResult);
+      renderRankingEntries(prefetchedResult, resolvedTab);
       return;
     }
 
-    rankingList.innerHTML = '<div class="ranking-empty">読み込み中...</div>';
-    rankingLockedBanner.classList.add("hidden");
-    rankingModeNote.classList.add("hidden");
-    const res = await Ranking.fetchWeeklyRanking(false);
-    renderRankingEntries(res);
+    await loadAndRenderRankingTab(false);
   }
 
   function closeRankingModal() {
@@ -2263,11 +2527,66 @@
     if (e.target === modalHistory) closeHistoryModal();
   });
 
-  btnOpenRanking.addEventListener("click", () => openRankingModal(null));
-  btnDungeonOpenRanking.addEventListener("click", () => openRankingModal(null));
+  btnOpenRanking.addEventListener("click", () => openRankingModal(null, "normal"));
+  btnDungeonOpenRanking.addEventListener("click", () =>
+    openRankingModal(null, "dungeon")
+  );
   btnCloseRanking.addEventListener("click", closeRankingModal);
+  tabRankingNormal.addEventListener("click", () => {
+    if (state.rankingTab === "normal") return;
+    state.rankingTab = "normal";
+    loadAndRenderRankingTab(false);
+  });
+  tabRankingDungeon.addEventListener("click", () => {
+    if (state.rankingTab === "dungeon") return;
+    state.rankingTab = "dungeon";
+    loadAndRenderRankingTab(false);
+  });
   modalRanking.addEventListener("click", (e) => {
     if (e.target === modalRanking) closeRankingModal();
+  });
+
+  inputNormalPlayerName.addEventListener("input", updateNormalNameWidthCounter);
+
+  btnSubmitNormalRanking.addEventListener("click", async () => {
+    if (state.normalRankingSubmittedThisRun || !state.latestRecord) return;
+    const rawName = inputNormalPlayerName.value;
+    const safeName = Ranking.sanitizePlayerName(rawName);
+    savePlayerName(safeName === "名無し" && !rawName.trim() ? "" : safeName);
+
+    btnSubmitNormalRanking.disabled = true;
+    btnSubmitNormalRanking.textContent = "登録中...";
+
+    const res = await Ranking.submitWeeklyRanking({
+      mode: "normal",
+      name: safeName,
+      score: state.latestRecord.totalScore,
+      title: state.latestRecord.rankTitle || "",
+    });
+
+    if (res.locked || res.reason === "week_locked") {
+      state.normalRankingSubmittedThisRun = true;
+      applyNormalFinalRankingLockedState();
+      openRankingModal(res, "normal");
+      return;
+    }
+
+    if (res.ok) {
+      state.normalRankingSubmittedThisRun = true;
+      inputNormalPlayerName.disabled = true;
+      btnSubmitNormalRanking.textContent = "登録済み";
+      normalRankingSubmitStatus.textContent = res.ranked
+        ? `今週の世界 ${res.rank} 位にランクインしました！`
+        : "送信完了（今週のTOP10圏外でした）";
+      normalRankingSubmitStatus.classList.remove("hidden");
+      openRankingModal(res, "normal");
+    } else {
+      btnSubmitNormalRanking.disabled = false;
+      btnSubmitNormalRanking.textContent = "ランキングに登録";
+      normalRankingSubmitStatus.textContent =
+        "通信エラーのため登録できませんでした。時間を置いて再試行してください。";
+      normalRankingSubmitStatus.classList.remove("hidden");
+    }
   });
 
   inputPlayerName.addEventListener("input", updateNameWidthCounter);
@@ -2282,6 +2601,7 @@
     btnSubmitRanking.textContent = "登録中...";
 
     const res = await Ranking.submitWeeklyRanking({
+      mode: "dungeon",
       name: safeName,
       score: state.latestDungeonRecord.dungeonScore,
       title: "",
@@ -2290,7 +2610,7 @@
     if (res.locked || res.reason === "week_locked") {
       state.rankingSubmittedThisRun = true;
       applyFinalRankingLockedState();
-      openRankingModal(res);
+      openRankingModal(res, "dungeon");
       return;
     }
 
@@ -2302,7 +2622,7 @@
         ? `今週の世界 ${res.rank} 位にランクインしました！`
         : "送信完了（今週のTOP10圏外でした）";
       rankingSubmitStatus.classList.remove("hidden");
-      openRankingModal(res);
+      openRankingModal(res, "dungeon");
     } else {
       btnSubmitRanking.disabled = false;
       btnSubmitRanking.textContent = "ランキングに登録";
@@ -2316,12 +2636,14 @@
   Object.assign(window.IroGuesserPaintings, {
     MAX_ROUND_SCORE,
     MAX_TOTAL_SCORE,
+    NORMAL_RANK_QUALIFY_SCORE,
     DUNGEON_FLOORS,
     DUNGEON_MAX_HP,
     RECENT_PAINTINGS_MAX,
     createRandomDeck,
     createDungeonDeck,
     calculateHueStepScore,
+    calculateNormalRoundScore,
     encodeDungeonScore,
     formatDamageText,
     buildShareText,
