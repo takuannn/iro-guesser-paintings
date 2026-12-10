@@ -36,7 +36,7 @@ service cloud.firestore {
         request.resource.data.entries[0].score <= 15000;
     }
 
-    match /weekly_rankings_paintings_v2/{weekId} {
+    match /weekly_rankings_paintings_dungeon/{weekId} {
       allow read: if true;
       allow create: if
         weekId.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
@@ -51,11 +51,11 @@ service cloud.firestore {
         request.resource.data.entries[0].name.size() >= 1 &&
         request.resource.data.entries[0].name.size() <= 20 &&
         request.resource.data.entries[0].score is int &&
-        request.resource.data.entries[0].score >= 260 &&
-        request.resource.data.entries[0].score <= 300;
+        request.resource.data.entries[0].score >= 1000 &&
+        request.resource.data.entries[0].score <= 5100;
       allow update: if
         weekId.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
-        !(resource.data.entries.size() >= 10 && resource.data.entries[9].score >= 300) &&
+        !(resource.data.entries.size() >= 10 && resource.data.entries[9].score >= 5100) &&
         request.resource.data.keys().hasOnly(['entries']) &&
         request.resource.data.entries is list &&
         request.resource.data.entries.size() >= 1 &&
@@ -67,8 +67,8 @@ service cloud.firestore {
         request.resource.data.entries[0].name.size() >= 1 &&
         request.resource.data.entries[0].name.size() <= 20 &&
         request.resource.data.entries[0].score is int &&
-        request.resource.data.entries[0].score >= 260 &&
-        request.resource.data.entries[0].score <= 300;
+        request.resource.data.entries[0].score >= 1000 &&
+        request.resource.data.entries[0].score <= 5100;
     }
   }
 }

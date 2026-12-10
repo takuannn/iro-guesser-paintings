@@ -101,25 +101,106 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.hud-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
 }
 
 .hud-chip {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-subtle);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .hud-best {
   background: var(--text-primary);
   border-color: var(--text-primary);
   color: #ffffff;
+}
+
+.mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.mode-tab {
+  appearance: none;
+  font-family: inherit;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  line-height: 1.3;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mode-tab.is-active {
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.28);
+}
+
+.mode-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Heart Life Gauge (SVG Only - Zero numeric digits) */
+.heart-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5px;
+  flex-shrink: 0;
+}
+
+.heart-svg {
+  display: block;
+  width: 13px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.heart-gauge-lg {
+  gap: 4px;
+  justify-content: center;
+}
+
+.heart-gauge-lg .heart-svg {
+  width: 21px;
+  height: 19px;
+}
+
+.heart-gauge-mini {
+  gap: 1px;
+}
+
+.heart-gauge-mini .heart-svg {
+  width: 11px;
+  height: 10px;
 }
 
 /* Play Section: Flex Column consuming full viewport height */
@@ -328,6 +409,32 @@ body {
   padding: 1px 6px;
   border-radius: 999px;
   letter-spacing: 0.04em;
+}
+
+.reveal-dungeon-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.reveal-dungeon-left .badge-perfect {
+  margin-left: 0;
+}
+
+.dungeon-damage-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  padding: 1px 8px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .compare-joined {
@@ -645,6 +752,133 @@ body {
   white-space: nowrap;
 }
 
+/* Normal Final Dungeon CTA & Dungeon Final Screen */
+.btn-dungeon-cta {
+  appearance: none;
+  font-family: inherit;
+  width: 100%;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid #1e293b;
+  background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+  color: #fbbf24;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+  transition: transform 0.08s ease, filter 0.14s ease;
+}
+
+.btn-dungeon-cta:hover {
+  filter: brightness(1.08);
+}
+
+.btn-dungeon-cta:active {
+  transform: translateY(1px);
+}
+
+.dungeon-summary-card {
+  align-items: stretch;
+}
+
+.dungeon-result-heading {
+  font-size: 1.42rem;
+  font-weight: 900;
+  line-height: 1.2;
+  color: var(--text-primary);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.dungeon-perfect-stat {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.dungeon-defeat-card {
+  background: #ffffff;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dungeon-defeat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dungeon-defeat-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #b91c1c;
+}
+
+.dungeon-defeat-body {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.dungeon-defeat-img {
+  width: 58px;
+  height: 44px;
+  object-fit: contain;
+  border-radius: 0;
+  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}
+
+.dungeon-defeat-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dungeon-defeat-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dungeon-defeat-artist {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dungeon-defeat-compare {
+  max-width: 170px;
+}
+
+.compare-half-sm {
+  height: 22px;
+  padding: 0 7px;
+  justify-content: center;
+}
+
 /* World Ranking Qualify Box on Final Screen */
 .ranking-qualify-box {
   background: var(--accent-soft);
@@ -882,6 +1116,65 @@ body {
   cursor: pointer;
 }
 
+.history-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 3px;
+  flex-shrink: 0;
+}
+
+.history-tab {
+  appearance: none;
+  font-family: inherit;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.history-tab.is-active {
+  background: #ffffff;
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+
+.history-dungeon-floors-view {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.history-dungeon-run-summary {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.history-dungeon-floors-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .history-list,
 .ranking-list {
   overflow-y: auto;
@@ -1014,6 +1307,58 @@ body {
   color: var(--text-secondary);
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.history-round-row.is-dungeon-floor {
+  grid-template-columns: 28px 24px minmax(0, 1fr) 44px auto 12px;
+  gap: 5px;
+}
+
+.history-floor-tag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-dungeon-status {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-dungeon-status.is-perfect {
+  color: var(--perfect);
+}
+
+.history-dungeon-status.is-damage {
+  color: #dc2626;
+}
+
+.history-run-btn {
+  appearance: none;
+  font-family: inherit;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.history-run-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.history-dungeon-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
 }
 
 /* History Detail View */
@@ -1181,6 +1526,20 @@ body {
   font-weight: 800;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.ranking-clear-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  padding: 1px 6px;
+  border-radius: 999px;
 }
 
 .ranking-empty {
@@ -1212,6 +1571,29 @@ body {
   .top-header {
     gap: 4px;
     padding-bottom: 5px;
+  }
+
+  .sub-bar {
+    gap: 3px;
+  }
+
+  .hud-left {
+    gap: 3px;
+  }
+
+  .hud-chip {
+    font-size: 0.65rem;
+    padding: 2px 5px;
+  }
+
+  .mode-tab {
+    font-size: 0.64rem;
+    padding: 2px 6px;
+  }
+
+  .heart-svg {
+    width: 11px;
+    height: 10px;
   }
 
   .play-section {

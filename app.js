@@ -2,16 +2,27 @@
   "use strict";
 
   const TOTAL_ROUNDS = 3;
+  const DUNGEON_FLOORS = 50;
+  const DUNGEON_MAX_HP = 10; // ハート5個 × 半個単位(2) = 10
+  const DUNGEON_RANK_QUALIFY_FLOORS = 10;
   const MAX_ROUND_SCORE = 100;
   const MAX_TOTAL_SCORE = TOTAL_ROUNDS * MAX_ROUND_SCORE;
   const MAX_HISTORY_ITEMS = 10;
   const RECENT_PAINTINGS_MAX = 15;
   const SAMPLE_MAX_W = 600;
   const SAMPLE_MAX_H = 450;
+
   const HISTORY_STORAGE_KEY = "iroguesser_paintings_v2_history";
   const RECENT_PAINTINGS_STORAGE_KEY = "iroguesser_paintings_v2_recent_ids";
-  const PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_v2_player_name";
+  const DUNGEON_HISTORY_STORAGE_KEY = "iroguesser_paintings_dungeon_history_v1";
+  const PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_dungeon_player_name";
+  const LEGACY_PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_v2_player_name";
   const PUBLIC_URL = "https://takuannn.github.io/iro-guesser-paintings/";
+
+  const HEART_FULL_PATH =
+    "M12 20.35l-1.45-1.32C5.4 14.56 2 11.48 2 7.7 2 4.62 4.42 2.2 7.5 2.2c1.74 0 3.41.81 4.5 2.09C13.09 3.01 14.76 2.2 16.5 2.2 19.58 2.2 22 4.62 22 7.7c0 3.78-3.4 6.86-8.55 11.34L12 20.35z";
+  const HEART_LEFT_HALF_PATH =
+    "M12 20.35l-1.45-1.32C5.4 14.56 2 11.48 2 7.7 2 4.62 4.42 2.2 7.5 2.2c1.74 0 3.41.81 4.5 2.09L12 20.35z";
 
   const {
     PAINTINGS,
@@ -26,19 +37,21 @@
   const Ranking = window.IroGuesserRanking;
   const PAINTING_BY_ID = new Map(PAINTINGS.map((p) => [p.id, p]));
 
-  // Offscreen sampling canvas (never rendered in DOM to guarantee zero color flicker)
+  // オフスクリーンサンプリング用Canvas（画面には描画せずゼロちらつきを維持）
   const sampleCanvas = document.createElement("canvas");
   const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
 
-  // DOM Elements
+  // DOM参照
   const appCard = document.getElementById("app-card");
   const hudProgress = document.getElementById("hud-progress");
+  const hudHearts = document.getElementById("hud-hearts");
   const hudBest = document.getElementById("hud-best");
-  const btnOpenHistory = document.getElementById("btn-open-history");
-  const btnOpenRanking = document.getElementById("btn-open-ranking");
+  const btnModeNormal = document.getElementById("btn-mode-normal");
+  const btnModeDungeon = document.getElementById("btn-mode-dungeon");
 
   const screenPlay = document.getElementById("screen-play");
   const screenFinal = document.getElementById("screen-final");
+  const screenDungeonFinal = document.getElementById("screen-dungeon-final");
 
   const paintingPinWrap = document.getElementById("painting-pin-wrap");
   const paintingImg = document.getElementById("painting-img");
@@ -50,8 +63,12 @@
   const previewGuess = document.getElementById("preview-guess");
   const previewBar = document.getElementById("preview-bar");
   const previewReveal = document.getElementById("preview-reveal");
+  const revealScoreNormal = document.getElementById("reveal-score-normal");
   const roundScoreNum = document.getElementById("round-score-num");
   const badgePerfect = document.getElementById("badge-perfect");
+  const revealStatusDungeon = document.getElementById("reveal-status-dungeon");
+  const dungeonPerfectBadge = document.getElementById("dungeon-perfect-badge");
+  const dungeonDamageBadge = document.getElementById("dungeon-damage-badge");
   const chipGuess = document.getElementById("chip-guess");
   const chipGuessVal = document.getElementById("chip-guess-val");
   const chipTarget = document.getElementById("chip-target");
@@ -60,11 +77,31 @@
   const paletteGrid = document.getElementById("palette-grid");
   const btnAction = document.getElementById("btn-action");
 
+  // 通常リザルトDOM（世界ランク要素なし）
   const badgeNewRecord = document.getElementById("badge-new-record");
   const finalTotal = document.getElementById("final-total");
   const finalBarFill = document.getElementById("final-bar-fill");
   const finalRankTitle = document.getElementById("final-rank-title");
   const finalList = document.getElementById("final-list");
+  const btnStartDungeonCta = document.getElementById("btn-start-dungeon-cta");
+  const btnOpenHistory = document.getElementById("btn-open-history");
+  const btnPlayAgain = document.getElementById("btn-play-again");
+  const btnShareX = document.getElementById("btn-share-x");
+  const btnCopyResult = document.getElementById("btn-copy-result");
+  const copyFeedback = document.getElementById("copy-feedback");
+
+  // ダンジョンリザルトDOM
+  const dungeonBadgeNewRecord = document.getElementById("dungeon-badge-new-record");
+  const dungeonResultHeading = document.getElementById("dungeon-result-heading");
+  const dungeonResultHearts = document.getElementById("dungeon-result-hearts");
+  const dungeonPerfectStat = document.getElementById("dungeon-perfect-stat");
+  const dungeonDefeatCard = document.getElementById("dungeon-defeat-card");
+  const dungeonDefeatDamage = document.getElementById("dungeon-defeat-damage");
+  const dungeonDefeatImg = document.getElementById("dungeon-defeat-img");
+  const dungeonDefeatTitle = document.getElementById("dungeon-defeat-title");
+  const dungeonDefeatArtist = document.getElementById("dungeon-defeat-artist");
+  const dungeonDefeatChipGuess = document.getElementById("dungeon-defeat-chip-guess");
+  const dungeonDefeatChipTarget = document.getElementById("dungeon-defeat-chip-target");
 
   const rankingFormWrap = document.getElementById("ranking-form-wrap");
   const rankingAutoWrap = document.getElementById("ranking-auto-wrap");
@@ -78,15 +115,24 @@
   const btnSubmitRanking = document.getElementById("btn-submit-ranking");
   const rankingSubmitStatus = document.getElementById("ranking-submit-status");
 
-  const btnShareX = document.getElementById("btn-share-x");
-  const btnCopyResult = document.getElementById("btn-copy-result");
-  const copyFeedback = document.getElementById("copy-feedback");
-  const btnPlayAgain = document.getElementById("btn-play-again");
+  const btnDungeonOpenHistory = document.getElementById("btn-dungeon-open-history");
+  const btnOpenRanking = document.getElementById("btn-open-ranking");
+  const btnBackNormal = document.getElementById("btn-back-normal");
+  const btnDungeonRetry = document.getElementById("btn-dungeon-retry");
+  const btnDungeonShareX = document.getElementById("btn-dungeon-share-x");
+  const btnDungeonCopyResult = document.getElementById("btn-dungeon-copy-result");
+  const dungeonCopyFeedback = document.getElementById("dungeon-copy-feedback");
 
-  // Modals: History (List + Detail View) & Ranking
+  // 履歴＆ランキングモーダルDOM
   const modalHistory = document.getElementById("modal-history");
   const btnCloseHistory = document.getElementById("btn-close-history");
+  const tabHistoryNormal = document.getElementById("tab-history-normal");
+  const tabHistoryDungeon = document.getElementById("tab-history-dungeon");
   const historyList = document.getElementById("history-list");
+  const historyDungeonFloorsView = document.getElementById("history-dungeon-floors-view");
+  const btnDungeonFloorsBack = document.getElementById("btn-dungeon-floors-back");
+  const historyDungeonRunSummary = document.getElementById("history-dungeon-run-summary");
+  const historyDungeonFloorsList = document.getElementById("history-dungeon-floors-list");
   const historyDetailView = document.getElementById("history-detail-view");
   const btnHistoryBack = document.getElementById("btn-history-back");
   const historyPaintingPinWrap = document.getElementById("history-painting-pin-wrap");
@@ -94,8 +140,13 @@
   const historyLoupeMarker = document.getElementById("history-loupe-marker");
   const historyDetailTitle = document.getElementById("history-detail-title");
   const historyDetailArtist = document.getElementById("history-detail-artist");
+  const historyDetailNormalWrap = document.getElementById("history-detail-normal-wrap");
   const historyDetailScore = document.getElementById("history-detail-score");
   const historyDetailPerfect = document.getElementById("history-detail-perfect");
+  const historyDetailDungeonWrap = document.getElementById("history-detail-dungeon-wrap");
+  const historyDetailFloorTag = document.getElementById("history-detail-floor-tag");
+  const historyDetailDungeonPerfect = document.getElementById("history-detail-dungeon-perfect");
+  const historyDetailDungeonDamage = document.getElementById("history-detail-dungeon-damage");
   const historyChipGuess = document.getElementById("history-chip-guess");
   const historyChipGuessVal = document.getElementById("history-chip-guess-val");
   const historyChipTarget = document.getElementById("history-chip-target");
@@ -109,15 +160,20 @@
   const rankingList = document.getElementById("ranking-list");
 
   let copyTimer = null;
+  let dungeonCopyTimer = null;
   let countdownTimer = null;
 
   const state = {
+    mode: "normal", // "normal" | "dungeon"
     phase: "loading", // "loading" | "guessing" | "revealed" | "final"
     deck: [],
     shuffledPool: [],
     nextFallbackIdx: TOTAL_ROUNDS,
     roundIndex: 0,
     totalScore: 0,
+    hp: DUNGEON_MAX_HP,
+    maxHp: DUNGEON_MAX_HP,
+    perfectCount: 0,
     history: [],
     usedHues: [],
     paletteItems: [],
@@ -125,10 +181,72 @@
     currentPaintingData: null,
     loadToken: 0,
     latestRecord: null,
+    latestDungeonRecord: null,
     rankingSubmittedThisRun: false,
+    historyTab: "normal",
+    selectedDungeonRun: null,
+    detailSource: "normal_list", // "normal_list" | "dungeon_floors"
   };
 
-  // --- Deck Selection (Uniform Artwork-Unit Fisher-Yates + 15-Artwork Cooldown) ---
+  // --- ハート描画ユーティリティ（数値テキスト一切なし） ---
+  function createHeartSvg(kind) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 22");
+    svg.setAttribute("class", "heart-svg");
+    svg.setAttribute("aria-hidden", "true");
+
+    const base = document.createElementNS(ns, "path");
+    base.setAttribute("d", HEART_FULL_PATH);
+    base.setAttribute("fill", kind === "full" ? "#ef4444" : "#e2e8f0");
+    svg.appendChild(base);
+
+    if (kind === "half") {
+      const half = document.createElementNS(ns, "path");
+      half.setAttribute("d", HEART_LEFT_HALF_PATH);
+      half.setAttribute("fill", "#ef4444");
+      svg.appendChild(half);
+    }
+
+    const outline = document.createElementNS(ns, "path");
+    outline.setAttribute("d", HEART_FULL_PATH);
+    outline.setAttribute("fill", "none");
+    outline.setAttribute("stroke", kind === "empty" ? "#94a3b8" : "#b91c1c");
+    outline.setAttribute("stroke-width", "1.8");
+    outline.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(outline);
+
+    return svg;
+  }
+
+  function renderHearts(container, hp, maxHp = DUNGEON_MAX_HP) {
+    if (!container) return;
+    container.innerHTML = "";
+    const safeHp = Math.max(0, Math.min(maxHp, Math.round(Number(hp) || 0)));
+    const totalHearts = Math.max(1, Math.round(maxHp / 2));
+    for (let i = 0; i < totalHearts; i++) {
+      const rem = safeHp - i * 2;
+      const kind = rem >= 2 ? "full" : rem === 1 ? "half" : "empty";
+      container.appendChild(createHeartSvg(kind));
+    }
+  }
+
+  function formatDamageText(stepDiff) {
+    const diff = Math.max(0, Math.round(Number(stepDiff) || 0));
+    if (diff <= 0) return "";
+    return `❤︎-${(diff / 2).toFixed(1)}`;
+  }
+
+  function encodeDungeonScore(clearedFloors, hp, allClear) {
+    const floors = Math.max(0, Math.min(DUNGEON_FLOORS, Math.round(Number(clearedFloors) || 0)));
+    const safeHp = Math.max(0, Math.min(DUNGEON_MAX_HP, Math.round(Number(hp) || 0)));
+    if (allClear && floors >= DUNGEON_FLOORS && safeHp > 0) {
+      return 5000 + safeHp * 10;
+    }
+    return Math.min(4900, floors * 100);
+  }
+
+  // --- 出題プール・Fisher-Yates抽選 ---
   function loadRecentPaintingIds() {
     try {
       const raw = window.localStorage.getItem(RECENT_PAINTINGS_STORAGE_KEY);
@@ -217,7 +335,39 @@
     };
   }
 
-  // --- Recent 10 Games History & Best Score (localStorage v2) ---
+  function createDungeonDeck(options = {}) {
+    const rng = typeof options.rng === "function" ? options.rng : Math.random;
+    const sourcePool = getUniquePaintingPool(options.pool || PAINTINGS);
+    const targetCount = Math.max(
+      1,
+      Math.round(Number(options.count) || DUNGEON_FLOORS)
+    );
+    const firstPass = shuffleFisherYates(sourcePool, rng);
+    const combined = [...firstPass];
+
+    // 収録有効作品数が50未満の場合のみ1周完了後に再シャッフルで補完
+    while (combined.length < targetCount && sourcePool.length > 0) {
+      const nextPass = shuffleFisherYates(sourcePool, rng);
+      if (
+        nextPass.length > 1 &&
+        combined.length > 0 &&
+        nextPass[0].id === combined[combined.length - 1].id
+      ) {
+        const swapIdx = 1;
+        const tmp = nextPass[0];
+        nextPass[0] = nextPass[swapIdx];
+        nextPass[swapIdx] = tmp;
+      }
+      combined.push(...nextPass);
+    }
+
+    return {
+      deck: combined.slice(0, targetCount),
+      shuffledPool: combined,
+    };
+  }
+
+  // --- 直近10ゲーム履歴・ハイスコア永続化（通常 / ダンジョン分離） ---
   function loadHistoryStore() {
     const empty = { bestTotal: 0, history: [] };
     try {
@@ -263,9 +413,69 @@
     return { isNewRecord, bestTotal: store.bestTotal };
   }
 
+  function loadDungeonHistoryStore() {
+    const empty = {
+      bestDungeonScore: 0,
+      bestClearedFloors: 0,
+      bestAllClear: false,
+      history: [],
+    };
+    try {
+      const raw = window.localStorage.getItem(DUNGEON_HISTORY_STORAGE_KEY);
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw);
+      return {
+        bestDungeonScore: Number(parsed && parsed.bestDungeonScore) || 0,
+        bestClearedFloors: Number(parsed && parsed.bestClearedFloors) || 0,
+        bestAllClear: Boolean(parsed && parsed.bestAllClear),
+        history: Array.isArray(parsed && parsed.history)
+          ? parsed.history.slice(0, MAX_HISTORY_ITEMS)
+          : [],
+      };
+    } catch (_err) {
+      return empty;
+    }
+  }
+
+  function saveDungeonHistoryStore(store) {
+    try {
+      window.localStorage.setItem(
+        DUNGEON_HISTORY_STORAGE_KEY,
+        JSON.stringify({
+          bestDungeonScore: store.bestDungeonScore,
+          bestClearedFloors: store.bestClearedFloors,
+          bestAllClear: Boolean(store.bestAllClear),
+          history: store.history.slice(0, MAX_HISTORY_ITEMS),
+        })
+      );
+    } catch (_err) {
+      // ignore
+    }
+  }
+
+  function recordCompletedDungeonRun(runEntry) {
+    const store = loadDungeonHistoryStore();
+    const hasPrior = store.history.length > 0 || store.bestDungeonScore > 0;
+    const isNewRecord =
+      (!hasPrior && runEntry.dungeonScore > 0) ||
+      (hasPrior && runEntry.dungeonScore > store.bestDungeonScore);
+    if (runEntry.dungeonScore > store.bestDungeonScore) {
+      store.bestDungeonScore = runEntry.dungeonScore;
+      store.bestClearedFloors = runEntry.clearedFloors;
+      store.bestAllClear = Boolean(runEntry.allClear);
+    }
+    store.history = [runEntry, ...store.history].slice(0, MAX_HISTORY_ITEMS);
+    saveDungeonHistoryStore(store);
+    return { isNewRecord, bestDungeonScore: store.bestDungeonScore };
+  }
+
   function loadSavedPlayerName() {
     try {
-      return window.localStorage.getItem(PLAYER_NAME_STORAGE_KEY) || "";
+      return (
+        window.localStorage.getItem(PLAYER_NAME_STORAGE_KEY) ||
+        window.localStorage.getItem(LEGACY_PLAYER_NAME_STORAGE_KEY) ||
+        ""
+      );
     } catch (_err) {
       return "";
     }
@@ -279,7 +489,7 @@
     }
   }
 
-  // --- Color Utilities & Step-Based Scoring (20..100 pt / Total Max 300 pt) ---
+  // --- 色計算・採点ユーティリティ ---
   function rgbStr(rgb) {
     return `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
   }
@@ -384,7 +594,58 @@
     };
   }
 
-  // --- UI Synchronization ---
+  // --- UI同期 ---
+  function syncModeTabs() {
+    const isDungeon = state.mode === "dungeon";
+    btnModeNormal.classList.toggle("is-active", !isDungeon);
+    btnModeNormal.setAttribute("aria-selected", String(!isDungeon));
+    btnModeDungeon.classList.toggle("is-active", isDungeon);
+    btnModeDungeon.setAttribute("aria-selected", String(isDungeon));
+  }
+
+  function updateHeader() {
+    syncModeTabs();
+
+    if (state.mode === "dungeon") {
+      const floorNum =
+        state.phase === "final" && state.latestDungeonRecord
+          ? state.latestDungeonRecord.clearedFloors
+          : Math.min(DUNGEON_FLOORS, state.roundIndex + 1);
+      hudProgress.textContent =
+        state.phase === "final"
+          ? `${floorNum}F / ${DUNGEON_FLOORS}F`
+          : `${floorNum}F / ${DUNGEON_FLOORS}F`;
+      hudHearts.classList.remove("hidden");
+      renderHearts(hudHearts, state.hp, state.maxHp);
+
+      const dStore = loadDungeonHistoryStore();
+      const hasDungeonPlayed =
+        dStore.history.length > 0 || dStore.bestDungeonScore > 0;
+      if (!hasDungeonPlayed) {
+        hudBest.textContent = "BEST ---";
+      } else if (dStore.bestDungeonScore >= 5000 || dStore.bestAllClear) {
+        hudBest.textContent = "BEST 50F👑";
+      } else {
+        hudBest.textContent = `BEST ${dStore.bestClearedFloors}F`;
+      }
+      return;
+    }
+
+    hudHearts.classList.add("hidden");
+    hudHearts.innerHTML = "";
+    const qNum = Math.min(TOTAL_ROUNDS, state.roundIndex + 1);
+    hudProgress.textContent =
+      state.phase === "final"
+        ? `${TOTAL_ROUNDS} / ${TOTAL_ROUNDS}`
+        : `Q${qNum} / ${TOTAL_ROUNDS}`;
+
+    const store = loadHistoryStore();
+    const hasPlayed = store.history.length > 0 || store.bestTotal > 0;
+    hudBest.textContent = hasPlayed
+      ? `BEST ${store.bestTotal.toLocaleString()}`
+      : "BEST ---";
+  }
+
   function renderPaletteButtons() {
     paletteGrid.innerHTML = "";
     paletteGrid.classList.remove("is-revealed");
@@ -423,23 +684,10 @@
     btnAction.disabled = false;
   }
 
-  function updateHeader() {
-    const qNum = Math.min(TOTAL_ROUNDS, state.roundIndex + 1);
-    hudProgress.textContent =
-      state.phase === "final"
-        ? `${TOTAL_ROUNDS} / ${TOTAL_ROUNDS}`
-        : `Q${qNum} / ${TOTAL_ROUNDS}`;
-
-    const store = loadHistoryStore();
-    const hasPlayed = store.history.length > 0 || store.bestTotal > 0;
-    hudBest.textContent = hasPlayed
-      ? `BEST ${store.bestTotal.toLocaleString()}`
-      : "BEST ---";
-  }
-
   function resetToGuessingView() {
     appCard.classList.remove("is-final");
     screenFinal.classList.add("hidden");
+    screenDungeonFinal.classList.add("hidden");
     screenPlay.classList.remove("hidden", "is-revealed");
     screenPlay.classList.add("is-guessing");
 
@@ -471,7 +719,11 @@
 
   function waitImageReady(imgEl, srcUrl) {
     return new Promise((resolve, reject) => {
-      if (imgEl.getAttribute("src") === srcUrl && imgEl.complete && imgEl.naturalWidth > 0) {
+      if (
+        imgEl.getAttribute("src") === srcUrl &&
+        imgEl.complete &&
+        imgEl.naturalWidth > 0
+      ) {
         if (typeof imgEl.decode === "function") {
           imgEl.decode().then(resolve, resolve);
         } else {
@@ -506,6 +758,7 @@
     state.phase = "loading";
     updateHeader();
     resetToGuessingView();
+    stageLoading.textContent = "名画を読み込み中...";
     stageLoading.classList.remove("hidden");
 
     while (true) {
@@ -526,7 +779,13 @@
         sampleCtx.drawImage(loadedImg, 0, 0, w, h);
         const colorImage = sampleCtx.getImageData(0, 0, w, h);
 
-        const excludedHues = state.usedHues.slice(0, state.roundIndex);
+        const excludedHues =
+          state.mode === "dungeon"
+            ? state.roundIndex > 0 && state.usedHues[state.roundIndex - 1]
+              ? [state.usedHues[state.roundIndex - 1]]
+              : []
+            : state.usedHues.slice(0, state.roundIndex);
+
         const pin = findPaintingPin(
           colorImage,
           w,
@@ -567,7 +826,9 @@
             if (token !== state.loadToken) return;
             paintingImg.classList.add("is-ready");
             loupeMarker.classList.remove("hidden");
-            recordRecentPaintingId(painting.id);
+            if (state.mode === "normal") {
+              recordRecentPaintingId(painting.id);
+            }
             state.phase = "guessing";
             prefetchNext();
           });
@@ -604,10 +865,25 @@
     const { painting, pin, ar } = state.currentPaintingData;
     const targetRgb = { ...pin.rgb };
     const guessRgb = { ...chosenItem.rgb };
-    const { score } = calculateHueStepScore(chosenItem.k);
+    const { stepDiff, score } = calculateHueStepScore(chosenItem.k);
 
-    state.totalScore += score;
+    const floorNum = state.roundIndex + 1;
+    let damageText = "";
+
+    if (state.mode === "dungeon") {
+      state.hp = Math.max(0, state.hp - stepDiff);
+      if (stepDiff === 0) {
+        state.perfectCount += 1;
+      } else {
+        damageText = formatDamageText(stepDiff);
+      }
+      updateHeader();
+    } else {
+      state.totalScore += score;
+    }
+
     state.history.push({
+      floor: floorNum,
       id: painting.id,
       title: painting.title,
       artist: painting.artist,
@@ -619,6 +895,8 @@
       targetRgb,
       guessHex: rgbToHex(guessRgb),
       targetHex: rgbToHex(targetRgb),
+      stepDiff,
+      damageText,
       score,
     });
 
@@ -631,8 +909,24 @@
 
     previewGuess.classList.add("hidden");
     previewReveal.classList.remove("hidden");
-    roundScoreNum.textContent = score.toLocaleString();
-    badgePerfect.classList.toggle("hidden", score !== MAX_ROUND_SCORE);
+
+    if (state.mode === "dungeon") {
+      revealScoreNormal.classList.add("hidden");
+      revealStatusDungeon.classList.remove("hidden");
+      if (stepDiff === 0) {
+        dungeonPerfectBadge.classList.remove("hidden");
+        dungeonDamageBadge.classList.add("hidden");
+      } else {
+        dungeonPerfectBadge.classList.add("hidden");
+        dungeonDamageBadge.textContent = damageText;
+        dungeonDamageBadge.classList.remove("hidden");
+      }
+    } else {
+      revealStatusDungeon.classList.add("hidden");
+      revealScoreNormal.classList.remove("hidden");
+      roundScoreNum.textContent = score.toLocaleString();
+      badgePerfect.classList.toggle("hidden", score !== MAX_ROUND_SCORE);
+    }
 
     chipGuess.style.backgroundColor = rgbStr(guessRgb);
     chipGuess.style.color = getContrastTextColor(guessRgb);
@@ -664,12 +958,20 @@
       }
     });
 
-    btnAction.textContent =
-      state.roundIndex + 1 < TOTAL_ROUNDS ? "次の問題へ →" : "最終結果を見る";
+    if (state.mode === "dungeon") {
+      if (state.hp <= 0 || state.roundIndex + 1 >= DUNGEON_FLOORS) {
+        btnAction.textContent = "結果を見る";
+      } else {
+        btnAction.textContent = "次の階層へ →";
+      }
+    } else {
+      btnAction.textContent =
+        state.roundIndex + 1 < TOTAL_ROUNDS ? "次の問題へ →" : "最終結果を見る";
+    }
     btnAction.disabled = false;
   }
 
-  // --- Final Result & SNS Share (300 pt scale) ---
+  // --- SNSシェア・URL共通 ---
   function scoreToEmojiBlocks(score) {
     let greens = 0;
     if (score >= 100) greens = 5;
@@ -717,42 +1019,49 @@
     return lines.join("\n");
   }
 
-  function updateNameWidthCounter() {
-    const raw = inputPlayerName.value;
-    const clamped = Ranking.clampDisplayWidth(raw, Ranking.MAX_NAME_WIDTH);
-    if (clamped !== raw) {
-      inputPlayerName.value = clamped;
+  function buildDungeonShareText(record) {
+    if (record.allClear) {
+      return [
+        "Iro-Guesser -名画編-【ダンジョン】",
+        "👑 50F 完全制覇！",
+        `✨ PERFECT: ${record.perfectCount} / ${DUNGEON_FLOORS}`,
+        "#IroGuesser",
+        getSharePublicUrl(),
+      ].join("\n");
     }
-    const w = Ranking.getDisplayWidth(clamped);
-    nameWidthCounter.textContent = `${w}/${Ranking.MAX_NAME_WIDTH}`;
-  }
 
-  function hideAllFinalRankingWraps() {
-    rankingFormWrap.classList.add("hidden");
-    rankingAutoWrap.classList.add("hidden");
-    rankingLockedWrap.classList.add("hidden");
-    rankingEncourageWrap.classList.add("hidden");
-  }
-
-  function applyFinalRankingLockedState() {
-    hideAllFinalRankingWraps();
-    rankingLockedText.textContent = Ranking.LOCKED_MESSAGE;
-    rankingLockedWrap.classList.remove("hidden");
+    const defeat = record.defeatRound || {};
+    const emoji = getPaintingEmoji(defeat.id);
+    const defeatTitle = defeat.title || "---";
+    return [
+      "Iro-Guesser -名画編-【ダンジョン】",
+      `🏰 ${record.clearedFloors} / ${DUNGEON_FLOORS}F `,
+      `✨ PERFECT: ${record.perfectCount}回 ／ 敗因: ${emoji}${defeatTitle}`,
+      "#IroGuesser",
+      getSharePublicUrl(),
+    ].join("\n");
   }
 
   function resolvePaintingThumbUrl(item) {
-    const p = PAINTING_BY_ID.get(item.id);
-    return item.localUrl || (p && p.localUrl) || (p && p.remoteUrl) || "";
+    const p = item && item.id ? PAINTING_BY_ID.get(item.id) : null;
+    return (
+      (item && item.localUrl) ||
+      (p && p.localUrl) ||
+      (p && p.remoteUrl) ||
+      ""
+    );
   }
 
-  async function renderFinalScreen(record, isNewRecord) {
+  // --- 通常モード最終リザルト（世界ランク機能一切なし） ---
+  function renderFinalScreen(record, isNewRecord) {
+    state.mode = "normal";
     state.phase = "final";
     state.latestRecord = record;
-    state.rankingSubmittedThisRun = false;
     updateHeader();
 
     appCard.classList.add("is-final");
     screenPlay.classList.add("hidden");
+    screenDungeonFinal.classList.add("hidden");
     screenFinal.classList.remove("hidden");
     copyFeedback.classList.add("hidden");
 
@@ -800,57 +1109,6 @@
       shareText
     )}`;
     btnCopyResult.dataset.shareText = shareText;
-
-    hideAllFinalRankingWraps();
-
-    if (Ranking.getWeeklyLock()) {
-      applyFinalRankingLockedState();
-      return;
-    }
-
-    if (record.totalScore < Ranking.MIN_QUALIFY_SCORE) {
-      rankingEncourageWrap.classList.remove("hidden");
-      const needed = Ranking.MIN_QUALIFY_SCORE - record.totalScore;
-      rankingEncourageText.textContent = `あと ${needed.toLocaleString()} pt で昇格＆世界ランク挑戦権！`;
-      return;
-    }
-
-    const weekReg = Ranking.getWeeklyRegistration();
-    const myPlayerId = Ranking.getPlayerId();
-    if (!weekReg || weekReg.playerId !== myPlayerId) {
-      rankingFormWrap.classList.remove("hidden");
-      rankingSubmitStatus.classList.add("hidden");
-      btnSubmitRanking.disabled = false;
-      btnSubmitRanking.textContent = "世界ランクに登録";
-      inputPlayerName.disabled = false;
-      inputPlayerName.value = Ranking.clampDisplayWidth(
-        loadSavedPlayerName(),
-        Ranking.MAX_NAME_WIDTH
-      );
-      updateNameWidthCounter();
-      return;
-    }
-
-    rankingAutoWrap.classList.remove("hidden");
-    if (record.totalScore > weekReg.score) {
-      rankingAutoText.textContent = "今週の世界ランキングを更新中...";
-      const res = await Ranking.autoUpdateWeeklyRankingIfHigher({
-        score: record.totalScore,
-        title: record.rankTitle,
-      });
-      if (res.locked || res.reason === "week_locked") {
-        applyFinalRankingLockedState();
-        return;
-      }
-      if (res.ok && !res.skipped) {
-        rankingAutoText.textContent = `今週の世界ランキングを更新しました！（登録名：${res.name}）`;
-      } else {
-        rankingAutoText.textContent =
-          "通信エラーのため記録更新を送信できませんでした。";
-      }
-    } else {
-      rankingAutoText.textContent = `今週の世界ランキング登録済み（登録名：${weekReg.name} ／ 最高 ${weekReg.score.toLocaleString()} pt）`;
-    }
   }
 
   function finishGame() {
@@ -878,12 +1136,200 @@
     renderFinalScreen(gameEntry, isNewRecord);
   }
 
-  function startNewGame() {
+  // --- ダンジョンモード最終リザルト ＆ 世界ランキング連動 ---
+  function updateNameWidthCounter() {
+    const raw = inputPlayerName.value;
+    const clamped = Ranking.clampDisplayWidth(raw, Ranking.MAX_NAME_WIDTH);
+    if (clamped !== raw) {
+      inputPlayerName.value = clamped;
+    }
+    const w = Ranking.getDisplayWidth(clamped);
+    nameWidthCounter.textContent = `${w}/${Ranking.MAX_NAME_WIDTH}`;
+  }
+
+  function hideAllFinalRankingWraps() {
+    rankingFormWrap.classList.add("hidden");
+    rankingAutoWrap.classList.add("hidden");
+    rankingLockedWrap.classList.add("hidden");
+    rankingEncourageWrap.classList.add("hidden");
+  }
+
+  function applyFinalRankingLockedState() {
+    hideAllFinalRankingWraps();
+    rankingLockedText.textContent = Ranking.LOCKED_MESSAGE;
+    rankingLockedWrap.classList.remove("hidden");
+  }
+
+  function formatDungeonScoreText(score) {
+    const s = Math.round(Number(score) || 0);
+    if (s >= 5000) return "50F制覇";
+    return `${Math.floor(s / 100)}F 突破`;
+  }
+
+  async function renderDungeonFinalScreen(record, isNewRecord) {
+    state.mode = "dungeon";
+    state.phase = "final";
+    state.latestDungeonRecord = record;
+    state.rankingSubmittedThisRun = false;
+    updateHeader();
+
+    appCard.classList.add("is-final");
+    screenPlay.classList.add("hidden");
+    screenFinal.classList.add("hidden");
+    screenDungeonFinal.classList.remove("hidden");
+    dungeonCopyFeedback.classList.add("hidden");
+
+    dungeonBadgeNewRecord.classList.toggle("hidden", !isNewRecord);
+
+    if (record.allClear) {
+      dungeonResultHeading.textContent = "👑 50F 完全制覇！";
+      dungeonResultHearts.classList.remove("hidden");
+      renderHearts(dungeonResultHearts, record.remainingHp, DUNGEON_MAX_HP);
+      dungeonPerfectStat.textContent = `✨ PERFECT: ${record.perfectCount} / ${DUNGEON_FLOORS}`;
+      dungeonDefeatCard.classList.add("hidden");
+    } else {
+      dungeonResultHeading.textContent = `🏰 ${record.clearedFloors} / ${DUNGEON_FLOORS}F 突破`;
+      dungeonResultHearts.classList.add("hidden");
+      dungeonResultHearts.innerHTML = "";
+      dungeonPerfectStat.textContent = `✨ PERFECT: ${record.perfectCount}回`;
+
+      if (record.defeatRound) {
+        const d = record.defeatRound;
+        dungeonDefeatCard.classList.remove("hidden");
+        dungeonDefeatDamage.textContent =
+          d.damageText || formatDamageText(d.stepDiff);
+        dungeonDefeatImg.src = resolvePaintingThumbUrl(d);
+        dungeonDefeatImg.alt = d.title;
+        dungeonDefeatTitle.textContent = d.title;
+        dungeonDefeatArtist.textContent = d.artist;
+
+        const gRgb = normalizeRgb(d.guessRgb, d.guessHex);
+        const tRgb = normalizeRgb(d.targetRgb, d.targetHex);
+        dungeonDefeatChipGuess.style.backgroundColor = rgbStr(gRgb);
+        dungeonDefeatChipGuess.style.color = getContrastTextColor(gRgb);
+        dungeonDefeatChipTarget.style.backgroundColor = rgbStr(tRgb);
+        dungeonDefeatChipTarget.style.color = getContrastTextColor(tRgb);
+      } else {
+        dungeonDefeatCard.classList.add("hidden");
+      }
+    }
+
+    const shareText = buildDungeonShareText(record);
+    btnDungeonShareX.href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
+      shareText
+    )}`;
+    btnDungeonCopyResult.dataset.shareText = shareText;
+
+    hideAllFinalRankingWraps();
+
+    if (Ranking.getWeeklyLock()) {
+      applyFinalRankingLockedState();
+      return;
+    }
+
+    if (record.dungeonScore < Ranking.MIN_QUALIFY_SCORE) {
+      rankingEncourageWrap.classList.remove("hidden");
+      const neededFloors = Math.max(
+        1,
+        DUNGEON_RANK_QUALIFY_FLOORS - record.clearedFloors
+      );
+      rankingEncourageText.textContent = `あと ${neededFloors} F で世界ランク挑戦権！`;
+      return;
+    }
+
+    const weekReg = Ranking.getWeeklyRegistration();
+    const myPlayerId = Ranking.getPlayerId();
+    if (!weekReg || weekReg.playerId !== myPlayerId) {
+      rankingFormWrap.classList.remove("hidden");
+      rankingSubmitStatus.classList.add("hidden");
+      btnSubmitRanking.disabled = false;
+      btnSubmitRanking.textContent = "ランキングに登録";
+      inputPlayerName.disabled = false;
+      inputPlayerName.value = Ranking.clampDisplayWidth(
+        loadSavedPlayerName(),
+        Ranking.MAX_NAME_WIDTH
+      );
+      updateNameWidthCounter();
+      return;
+    }
+
+    rankingAutoWrap.classList.remove("hidden");
+    if (record.dungeonScore > weekReg.score) {
+      rankingAutoText.textContent = "今週の世界ランキングを更新中...";
+      const res = await Ranking.autoUpdateWeeklyRankingIfHigher({
+        score: record.dungeonScore,
+        title: "",
+      });
+      if (res.locked || res.reason === "week_locked") {
+        applyFinalRankingLockedState();
+        return;
+      }
+      if (res.ok && !res.skipped) {
+        rankingAutoText.textContent = `今週の世界ランキングを更新しました！（登録名：${res.name}）`;
+      } else {
+        rankingAutoText.textContent =
+          "通信エラーのため記録更新を送信できませんでした。";
+      }
+    } else {
+      rankingAutoText.textContent = `今週の世界ランキング登録済み（登録名：${weekReg.name} ／ 最高 ${formatDungeonScoreText(
+        weekReg.score
+      )}）`;
+    }
+  }
+
+  function finishDungeonGame() {
+    const allClear = state.hp > 0 && state.history.length >= DUNGEON_FLOORS;
+    const clearedFloors = allClear
+      ? DUNGEON_FLOORS
+      : Math.max(0, state.history.length - 1);
+    const dungeonScore = encodeDungeonScore(clearedFloors, state.hp, allClear);
+
+    const floors = state.history.map((item, idx) => ({
+      floor: item.floor || idx + 1,
+      id: item.id,
+      title: item.title,
+      artist: item.artist,
+      localUrl: item.localUrl,
+      ar: item.ar,
+      pin: item.pin ? { x: item.pin.x, y: item.pin.y } : null,
+      guessRgb: { ...item.guessRgb },
+      targetRgb: { ...item.targetRgb },
+      guessHex: item.guessHex,
+      targetHex: item.targetHex,
+      stepDiff: item.stepDiff,
+      damageText: item.damageText || formatDamageText(item.stepDiff),
+      score: item.score,
+    }));
+
+    const defeatRound =
+      !allClear && floors.length > 0 ? floors[floors.length - 1] : null;
+
+    const runEntry = {
+      playedAt: Date.now(),
+      clearedFloors,
+      remainingHp: allClear ? state.hp : 0,
+      allClear,
+      perfectCount: state.perfectCount,
+      dungeonScore,
+      defeatRound,
+      floors,
+    };
+
+    const { isNewRecord } = recordCompletedDungeonRun(runEntry);
+    renderDungeonFinalScreen(runEntry, isNewRecord);
+  }
+
+  // --- ゲーム開始 / モード切替 ---
+  function startNewNormalGame() {
+    state.mode = "normal";
     state.roundIndex = 0;
     state.totalScore = 0;
+    state.hp = DUNGEON_MAX_HP;
+    state.perfectCount = 0;
     state.history = [];
     state.usedHues = [];
     state.latestRecord = null;
+    state.latestDungeonRecord = null;
     const { deck, shuffledPool } = createRandomDeck();
     state.deck = deck;
     state.shuffledPool = shuffledPool;
@@ -891,7 +1337,34 @@
     startRound();
   }
 
-  // --- Modals: 直近10ゲーム履歴（一覧＆詳細） & ウィークリー世界ランク ---
+  function startNewDungeonGame() {
+    state.mode = "dungeon";
+    state.roundIndex = 0;
+    state.totalScore = 0;
+    state.hp = DUNGEON_MAX_HP;
+    state.maxHp = DUNGEON_MAX_HP;
+    state.perfectCount = 0;
+    state.history = [];
+    state.usedHues = [];
+    state.latestRecord = null;
+    state.latestDungeonRecord = null;
+    const { deck, shuffledPool } = createDungeonDeck({ count: DUNGEON_FLOORS });
+    state.deck = deck;
+    state.shuffledPool = shuffledPool;
+    state.nextFallbackIdx = Math.min(DUNGEON_FLOORS, deck.length);
+    startRound();
+  }
+
+  function switchMode(nextMode) {
+    const normalized = nextMode === "dungeon" ? "dungeon" : "normal";
+    if (normalized === "dungeon") {
+      startNewDungeonGame();
+    } else {
+      startNewNormalGame();
+    }
+  }
+
+  // --- モーダル: 履歴（通常 / ダンジョン タブ切替・階層詳細・個別答え合わせ） ---
   function formatPlayedAt(ts) {
     const d = new Date(ts);
     const mm = String(d.getMonth() + 1).padStart(2, "0");
@@ -911,6 +1384,10 @@
       typeof rawRound.score === "number" && Number.isFinite(rawRound.score)
         ? Math.round(rawRound.score)
         : 20;
+    const stepDiff =
+      typeof rawRound.stepDiff === "number" && Number.isFinite(rawRound.stepDiff)
+        ? Math.round(rawRound.stepDiff)
+        : Math.max(0, Math.round((100 - score) / 10));
     const pin =
       rawRound.pin &&
       typeof rawRound.pin.x === "number" &&
@@ -921,6 +1398,7 @@
           : null;
 
     return {
+      floor: rawRound.floor || null,
       id: rawRound.id || "",
       title: rawRound.title || (p && p.title) || "---",
       artist: rawRound.artist || (p && p.artist) || "---",
@@ -934,29 +1412,58 @@
       targetRgb,
       guessHex,
       targetHex,
+      stepDiff,
+      damageText: rawRound.damageText || formatDamageText(stepDiff),
       score,
     };
   }
 
-  function showHistoryListView() {
-    historyDetailView.classList.add("hidden");
-    historyList.classList.remove("hidden");
+  function syncHistoryTabs() {
+    const isDungeon = state.historyTab === "dungeon";
+    tabHistoryNormal.classList.toggle("is-active", !isDungeon);
+    tabHistoryNormal.setAttribute("aria-selected", String(!isDungeon));
+    tabHistoryDungeon.classList.toggle("is-active", isDungeon);
+    tabHistoryDungeon.setAttribute("aria-selected", String(isDungeon));
   }
 
-  function openHistoryRoundDetail(rawRound) {
+  function showHistoryListView() {
+    historyDetailView.classList.add("hidden");
+    historyDungeonFloorsView.classList.add("hidden");
+    historyList.classList.remove("hidden");
+    state.selectedDungeonRun = null;
+  }
+
+  function showHistoryDungeonFloorsView() {
+    historyDetailView.classList.add("hidden");
+    historyList.classList.add("hidden");
+    historyDungeonFloorsView.classList.remove("hidden");
+  }
+
+  function openHistoryRoundDetail(rawRound, options = {}) {
+    const isDungeonFloor = Boolean(options.isDungeonFloor);
     const detail = resolveHistoryRound(rawRound);
+    state.detailSource = isDungeonFloor ? "dungeon_floors" : "normal_list";
 
     historyList.classList.add("hidden");
+    historyDungeonFloorsView.classList.add("hidden");
     historyDetailView.classList.remove("hidden");
+    btnHistoryBack.textContent = isDungeonFloor
+      ? "← 階層一覧に戻る"
+      : "← 履歴一覧に戻る";
 
     if (detail.ar) {
       historyPaintingPinWrap.style.setProperty("--art-ar-num", String(detail.ar));
     }
     historyDetailImg.onload = () => {
-      if (historyDetailImg.naturalWidth > 0 && historyDetailImg.naturalHeight > 0) {
+      if (
+        historyDetailImg.naturalWidth > 0 &&
+        historyDetailImg.naturalHeight > 0
+      ) {
         historyPaintingPinWrap.style.setProperty(
           "--art-ar-num",
-          String(historyDetailImg.naturalWidth / historyDetailImg.naturalHeight)
+          String(
+            historyDetailImg.naturalWidth / historyDetailImg.naturalHeight
+          )
         );
       }
     };
@@ -983,11 +1490,29 @@
 
     historyDetailTitle.textContent = detail.title;
     historyDetailArtist.textContent = detail.artist;
-    historyDetailScore.textContent = detail.score.toLocaleString();
-    historyDetailPerfect.classList.toggle(
-      "hidden",
-      detail.score !== MAX_ROUND_SCORE
-    );
+
+    if (isDungeonFloor) {
+      historyDetailNormalWrap.classList.add("hidden");
+      historyDetailDungeonWrap.classList.remove("hidden");
+      historyDetailFloorTag.textContent = `${detail.floor || 1}F`;
+      if (detail.stepDiff === 0) {
+        historyDetailDungeonPerfect.classList.remove("hidden");
+        historyDetailDungeonDamage.classList.add("hidden");
+      } else {
+        historyDetailDungeonPerfect.classList.add("hidden");
+        historyDetailDungeonDamage.textContent =
+          detail.damageText || formatDamageText(detail.stepDiff);
+        historyDetailDungeonDamage.classList.remove("hidden");
+      }
+    } else {
+      historyDetailDungeonWrap.classList.add("hidden");
+      historyDetailNormalWrap.classList.remove("hidden");
+      historyDetailScore.textContent = detail.score.toLocaleString();
+      historyDetailPerfect.classList.toggle(
+        "hidden",
+        detail.score !== MAX_ROUND_SCORE
+      );
+    }
 
     historyChipGuess.style.backgroundColor = rgbStr(detail.guessRgb);
     historyChipGuess.style.color = getContrastTextColor(detail.guessRgb);
@@ -998,8 +1523,92 @@
     historyChipTargetVal.textContent = detail.targetHex;
   }
 
-  function renderHistoryModal() {
-    showHistoryListView();
+  function openHistoryDungeonRun(run) {
+    state.selectedDungeonRun = run;
+    showHistoryDungeonFloorsView();
+
+    historyDungeonRunSummary.innerHTML = "";
+    const left = document.createElement("div");
+    left.className = "history-date";
+    left.textContent = formatPlayedAt(run.playedAt || Date.now());
+
+    const right = document.createElement("div");
+    right.className = "history-head-right";
+    const statusEl = document.createElement("span");
+    statusEl.className = "history-total";
+    statusEl.textContent = run.allClear
+      ? "👑 50F 完全制覇"
+      : `🏰 ${run.clearedFloors || 0} / ${DUNGEON_FLOORS}F 突破`;
+    right.appendChild(statusEl);
+    if (run.allClear) {
+      const heartsEl = document.createElement("div");
+      heartsEl.className = "heart-gauge heart-gauge-mini";
+      renderHearts(heartsEl, run.remainingHp || 0, DUNGEON_MAX_HP);
+      right.appendChild(heartsEl);
+    }
+    const perfEl = document.createElement("span");
+    perfEl.className = "history-rank-pill";
+    perfEl.textContent = `✨ ${run.perfectCount || 0}`;
+    right.appendChild(perfEl);
+
+    historyDungeonRunSummary.append(left, right);
+
+    historyDungeonFloorsList.innerHTML = "";
+    const floors = Array.isArray(run.floors) ? run.floors : [];
+    floors.forEach((f, idx) => {
+      const resolved = resolveHistoryRound({ ...f, floor: f.floor || idx + 1 });
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "history-round-row is-dungeon-floor";
+      btn.setAttribute(
+        "aria-label",
+        `${resolved.floor}F ${resolved.title} の答え合わせ詳細を見る`
+      );
+
+      const floorEl = document.createElement("span");
+      floorEl.className = "history-floor-tag";
+      floorEl.textContent = `${resolved.floor}F`;
+
+      const img = document.createElement("img");
+      img.className = "history-painting-img";
+      img.src = resolved.thumbUrl;
+      img.alt = resolved.title;
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "history-artwork-name";
+      nameEl.textContent = resolved.title;
+
+      const joined = document.createElement("div");
+      joined.className = "history-mini-joined";
+      const gHalf = document.createElement("div");
+      gHalf.style.backgroundColor = resolved.guessHex;
+      const tHalf = document.createElement("div");
+      tHalf.style.backgroundColor = resolved.targetHex;
+      joined.append(gHalf, tHalf);
+
+      const stEl = document.createElement("span");
+      if (resolved.stepDiff === 0) {
+        stEl.className = "history-dungeon-status is-perfect";
+        stEl.textContent = "PERFECT!";
+      } else {
+        stEl.className = "history-dungeon-status is-damage";
+        stEl.textContent = resolved.damageText || formatDamageText(resolved.stepDiff);
+      }
+
+      const chevron = document.createElement("span");
+      chevron.className = "history-round-chevron";
+      chevron.textContent = "›";
+      chevron.setAttribute("aria-hidden", "true");
+
+      btn.append(floorEl, img, nameEl, joined, stEl, chevron);
+      btn.addEventListener("click", () => {
+        openHistoryRoundDetail(resolved, { isDungeonFloor: true });
+      });
+      historyDungeonFloorsList.appendChild(btn);
+    });
+  }
+
+  function renderNormalHistoryList() {
     const { history } = loadHistoryStore();
     historyList.innerHTML = "";
 
@@ -1042,7 +1651,10 @@
         const rBtn = document.createElement("button");
         rBtn.type = "button";
         rBtn.className = "history-round-row";
-        rBtn.setAttribute("aria-label", `${resolved.title} の答え合わせ詳細を見る`);
+        rBtn.setAttribute(
+          "aria-label",
+          `${resolved.title} の答え合わせ詳細を見る`
+        );
 
         const img = document.createElement("img");
         img.className = "history-painting-img";
@@ -1072,7 +1684,7 @@
 
         rBtn.append(img, nameEl, joined, sEl, chevron);
         rBtn.addEventListener("click", () => {
-          openHistoryRoundDetail(r);
+          openHistoryRoundDetail(r, { isDungeonFloor: false });
         });
         roundsWrap.appendChild(rBtn);
       }
@@ -1082,7 +1694,82 @@
     }
   }
 
-  function openHistoryModal() {
+  function renderDungeonHistoryList() {
+    const { history } = loadDungeonHistoryStore();
+    historyList.innerHTML = "";
+
+    if (!history || history.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "ranking-empty";
+      empty.textContent = "ダンジョンのプレイ履歴がありません";
+      historyList.appendChild(empty);
+      return;
+    }
+
+    for (const run of history) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "history-card history-run-btn";
+
+      const head = document.createElement("div");
+      head.className = "history-card-head";
+
+      const dateEl = document.createElement("span");
+      dateEl.className = "history-date";
+      dateEl.textContent = formatPlayedAt(run.playedAt || Date.now());
+
+      const right = document.createElement("div");
+      right.className = "history-head-right";
+      if (run.allClear) {
+        const heartsEl = document.createElement("div");
+        heartsEl.className = "heart-gauge heart-gauge-mini";
+        renderHearts(heartsEl, run.remainingHp || 0, DUNGEON_MAX_HP);
+        right.appendChild(heartsEl);
+      }
+      const totalEl = document.createElement("span");
+      totalEl.className = "history-total";
+      totalEl.textContent = run.allClear
+        ? "👑 50F制覇"
+        : `🏰 ${run.clearedFloors || 0}F 突破`;
+      right.appendChild(totalEl);
+      head.append(dateEl, right);
+
+      const sub = document.createElement("div");
+      sub.className = "history-dungeon-sub";
+      const perfEl = document.createElement("span");
+      perfEl.textContent = run.allClear
+        ? `✨ PERFECT: ${run.perfectCount || 0} / ${DUNGEON_FLOORS}`
+        : `✨ PERFECT: ${run.perfectCount || 0}回 ／ 敗因: ${
+            (run.defeatRound && run.defeatRound.title) || "---"
+          }`;
+      const chev = document.createElement("span");
+      chev.className = "history-round-chevron";
+      chev.textContent = "詳細 ›";
+      sub.append(perfEl, chev);
+
+      btn.append(head, sub);
+      btn.addEventListener("click", () => {
+        openHistoryDungeonRun(run);
+      });
+      historyList.appendChild(btn);
+    }
+  }
+
+  function renderHistoryModal() {
+    syncHistoryTabs();
+    showHistoryListView();
+    if (state.historyTab === "dungeon") {
+      renderDungeonHistoryList();
+    } else {
+      renderNormalHistoryList();
+    }
+  }
+
+  function openHistoryModal(initialTab = null) {
+    state.historyTab =
+      initialTab === "dungeon" || initialTab === "normal"
+        ? initialTab
+        : state.mode;
     renderHistoryModal();
     modalHistory.classList.remove("hidden");
   }
@@ -1092,12 +1779,13 @@
     showHistoryListView();
   }
 
+  // --- ダンジョン専用 世界ランキングモーダル ---
   function renderRankingEntries(res) {
     const isLocked = Boolean(res && res.locked);
     if (isLocked) {
       rankingLockedBanner.textContent = Ranking.LOCKED_MESSAGE;
       rankingLockedBanner.classList.remove("hidden");
-      if (state.phase === "final") {
+      if (state.mode === "dungeon" && state.phase === "final") {
         applyFinalRankingLockedState();
       }
     } else {
@@ -1144,10 +1832,7 @@
       const nameEl = document.createElement("span");
       nameEl.className = "ranking-user-name";
       nameEl.textContent = entry.name;
-      const titleEl = document.createElement("span");
-      titleEl.className = "ranking-user-title";
-      titleEl.textContent = entry.title;
-      userCol.append(nameEl, titleEl);
+      userCol.appendChild(nameEl);
       if (isSelf) {
         const youEl = document.createElement("span");
         youEl.className = "ranking-you-pill";
@@ -1157,7 +1842,22 @@
 
       const scoreEl = document.createElement("span");
       scoreEl.className = "ranking-user-score";
-      scoreEl.textContent = `${entry.score.toLocaleString()} pt`;
+      const intScore = Math.round(Number(entry.score) || 0);
+      if (intScore >= 5000) {
+        const clearPill = document.createElement("span");
+        clearPill.className = "ranking-clear-badge";
+        clearPill.textContent = "👑 50F制覇";
+        const heartsEl = document.createElement("div");
+        heartsEl.className = "heart-gauge heart-gauge-mini";
+        const remHp = Math.min(
+          DUNGEON_MAX_HP,
+          Math.max(1, Math.round((intScore - 5000) / 10))
+        );
+        renderHearts(heartsEl, remHp, DUNGEON_MAX_HP);
+        scoreEl.append(clearPill, heartsEl);
+      } else {
+        scoreEl.textContent = `${Math.floor(intScore / 100)}F 突破`;
+      }
 
       row.append(posEl, userCol, scoreEl);
       rankingList.appendChild(row);
@@ -1194,12 +1894,53 @@
     }
   }
 
-  // --- Event Listeners ---
+  async function copyShareText(text, feedbackEl, isDungeon) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        throw new Error("Clipboard API unavailable");
+      }
+    } catch (_err) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    feedbackEl.classList.remove("hidden");
+    if (isDungeon) {
+      if (dungeonCopyTimer) clearTimeout(dungeonCopyTimer);
+      dungeonCopyTimer = setTimeout(() => {
+        feedbackEl.classList.add("hidden");
+      }, 2200);
+    } else {
+      if (copyTimer) clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => {
+        feedbackEl.classList.add("hidden");
+      }, 2200);
+    }
+  }
+
+  // --- イベント登録 ---
+  btnModeNormal.addEventListener("click", () => switchMode("normal"));
+  btnModeDungeon.addEventListener("click", () => switchMode("dungeon"));
+
   btnAction.addEventListener("click", () => {
     if (state.phase === "guessing") {
       submitCurrentGuess();
     } else if (state.phase === "revealed") {
-      if (state.roundIndex + 1 < TOTAL_ROUNDS) {
+      if (state.mode === "dungeon") {
+        if (state.hp <= 0 || state.roundIndex + 1 >= DUNGEON_FLOORS) {
+          finishDungeonGame();
+        } else {
+          state.roundIndex += 1;
+          startRound();
+        }
+      } else if (state.roundIndex + 1 < TOTAL_ROUNDS) {
         state.roundIndex += 1;
         startRound();
       } else {
@@ -1208,11 +1949,34 @@
     }
   });
 
-  btnPlayAgain.addEventListener("click", startNewGame);
+  btnStartDungeonCta.addEventListener("click", () => switchMode("dungeon"));
+  btnPlayAgain.addEventListener("click", startNewNormalGame);
+  btnDungeonRetry.addEventListener("click", startNewDungeonGame);
+  btnBackNormal.addEventListener("click", () => switchMode("normal"));
 
-  btnOpenHistory.addEventListener("click", openHistoryModal);
+  btnOpenHistory.addEventListener("click", () => openHistoryModal("normal"));
+  btnDungeonOpenHistory.addEventListener("click", () =>
+    openHistoryModal("dungeon")
+  );
   btnCloseHistory.addEventListener("click", closeHistoryModal);
-  btnHistoryBack.addEventListener("click", showHistoryListView);
+
+  tabHistoryNormal.addEventListener("click", () => {
+    state.historyTab = "normal";
+    renderHistoryModal();
+  });
+  tabHistoryDungeon.addEventListener("click", () => {
+    state.historyTab = "dungeon";
+    renderHistoryModal();
+  });
+
+  btnDungeonFloorsBack.addEventListener("click", showHistoryListView);
+  btnHistoryBack.addEventListener("click", () => {
+    if (state.detailSource === "dungeon_floors" && state.selectedDungeonRun) {
+      openHistoryDungeonRun(state.selectedDungeonRun);
+    } else {
+      showHistoryListView();
+    }
+  });
   modalHistory.addEventListener("click", (e) => {
     if (e.target === modalHistory) closeHistoryModal();
   });
@@ -1226,7 +1990,7 @@
   inputPlayerName.addEventListener("input", updateNameWidthCounter);
 
   btnSubmitRanking.addEventListener("click", async () => {
-    if (state.rankingSubmittedThisRun || !state.latestRecord) return;
+    if (state.rankingSubmittedThisRun || !state.latestDungeonRecord) return;
     const rawName = inputPlayerName.value;
     const safeName = Ranking.sanitizePlayerName(rawName);
     savePlayerName(safeName === "名無し" && !rawName.trim() ? "" : safeName);
@@ -1236,8 +2000,8 @@
 
     const res = await Ranking.submitWeeklyRanking({
       name: safeName,
-      score: state.latestRecord.totalScore,
-      title: state.latestRecord.rankTitle,
+      score: state.latestDungeonRecord.dungeonScore,
+      title: "",
     });
 
     if (res.locked || res.reason === "week_locked") {
@@ -1258,54 +2022,57 @@
       openRankingModal(res);
     } else {
       btnSubmitRanking.disabled = false;
-      btnSubmitRanking.textContent = "世界ランクに登録";
+      btnSubmitRanking.textContent = "ランキングに登録";
       rankingSubmitStatus.textContent =
         "通信エラーのため登録できませんでした。時間を置いて再試行してください。";
       rankingSubmitStatus.classList.remove("hidden");
     }
   });
 
-  btnCopyResult.addEventListener("click", async () => {
-    const text = btnCopyResult.dataset.shareText || "";
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        throw new Error("Clipboard API unavailable");
-      }
-    } catch (_err) {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-    }
-    copyFeedback.classList.remove("hidden");
-    if (copyTimer) clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => {
-      copyFeedback.classList.add("hidden");
-    }, 2200);
+  btnCopyResult.addEventListener("click", () => {
+    copyShareText(btnCopyResult.dataset.shareText || "", copyFeedback, false);
   });
 
-  // Expose testable helpers
+  btnDungeonCopyResult.addEventListener("click", () => {
+    copyShareText(
+      btnDungeonCopyResult.dataset.shareText || "",
+      dungeonCopyFeedback,
+      true
+    );
+  });
+
+  // テスト用ヘルパー公開
   Object.assign(window.IroGuesserPaintings, {
     MAX_ROUND_SCORE,
     MAX_TOTAL_SCORE,
+    DUNGEON_FLOORS,
+    DUNGEON_MAX_HP,
     RECENT_PAINTINGS_MAX,
     createRandomDeck,
+    createDungeonDeck,
     calculateHueStepScore,
+    encodeDungeonScore,
+    formatDamageText,
     buildShareText,
+    buildDungeonShareText,
     getRankInfo,
     loadHistoryStore,
     recordCompletedGame,
+    loadDungeonHistoryStore,
+    recordCompletedDungeonRun,
     loadRecentPaintingIds,
     saveRecentPaintingIds,
     recordRecentPaintingId,
     renderFinalScreen,
+    renderDungeonFinalScreen,
+    finishGame,
+    finishDungeonGame,
+    switchMode,
+    startNewNormalGame,
+    startNewDungeonGame,
+    submitCurrentGuess,
     openHistoryModal,
+    openHistoryDungeonRun,
     openHistoryRoundDetail,
     showHistoryListView,
     openRankingModal,
@@ -1314,6 +2081,6 @@
     getCurrentState: () => state,
   });
 
-  // Boot directly into Q1 / 3
-  startNewGame();
+  // 初回起動：即座に通常モードQ1/3を開始
+  startNewNormalGame();
 })();
