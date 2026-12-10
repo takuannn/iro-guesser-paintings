@@ -44,9 +44,10 @@
 
   // DOM参照
   const appCard = document.getElementById("app-card");
-  const hudProgress = document.getElementById("hud-progress");
+  const hudProgressDots = document.getElementById("hud-progress-dots");
+  const hudFloor = document.getElementById("hud-floor");
   const hudHearts = document.getElementById("hud-hearts");
-  const hudBest = document.getElementById("hud-best");
+  const hudBestVal = document.getElementById("hud-best-val");
   const btnModeToggle = document.getElementById("btn-mode-toggle");
   const btnOpenHistory = document.getElementById("btn-open-history");
   const btnOpenRanking = document.getElementById("btn-open-ranking");
@@ -93,8 +94,11 @@
 
   // ダンジョンリザルトDOM
   const dungeonBadgeNewRecord = document.getElementById("dungeon-badge-new-record");
-  const dungeonResultHeading = document.getElementById("dungeon-result-heading");
+  const dungeonClearedNum = document.getElementById("dungeon-cleared-num");
+  const dungeonClearComment = document.getElementById("dungeon-clear-comment");
   const dungeonResultHearts = document.getElementById("dungeon-result-hearts");
+  const dungeonBarFill = document.getElementById("dungeon-bar-fill");
+  const dungeonRankTitle = document.getElementById("dungeon-rank-title");
   const dungeonPerfectStat = document.getElementById("dungeon-perfect-stat");
   const dungeonDefeatCard = document.getElementById("dungeon-defeat-card");
   const dungeonDefeatDamage = document.getElementById("dungeon-defeat-damage");
@@ -119,6 +123,8 @@
   const btnBackNormal = document.getElementById("btn-back-normal");
   const btnDungeonRetry = document.getElementById("btn-dungeon-retry");
   const btnDungeonShareX = document.getElementById("btn-dungeon-share-x");
+  const btnDungeonOpenHistory = document.getElementById("btn-dungeon-open-history");
+  const btnDungeonOpenRanking = document.getElementById("btn-dungeon-open-ranking");
 
   // モード切替確認モーダルDOM
   const modalModeConfirm = document.getElementById("modal-mode-confirm");
@@ -587,6 +593,18 @@
     };
   }
 
+  function getDungeonRankInfo(clearedFloors, allClear = false) {
+    const f = Math.max(0, Math.round(Number(clearedFloors) || 0));
+    if (allClear || f >= DUNGEON_FLOORS) {
+      return { title: "伝説の名画マスター" };
+    }
+    if (f >= 35) return { title: "特級美術鑑定士" };
+    if (f >= 25) return { title: "屈指の名画コレクター" };
+    if (f >= 15) return { title: "エリート名画マニア" };
+    if (f >= 8) return { title: "見習い鑑定士" };
+    return { title: "期待のルーキー" };
+  }
+
   function fitCanvasSize(natW, natH, maxW = SAMPLE_MAX_W, maxH = SAMPLE_MAX_H) {
     const safeW = natW > 0 ? natW : 600;
     const safeH = natH > 0 ? natH : 450;
@@ -601,11 +619,11 @@
   function syncModeToggleButton() {
     const isDungeon = state.mode === "dungeon";
     if (isDungeon) {
-      btnModeToggle.textContent = "🎨 通常モード";
+      btnModeToggle.textContent = "ノーマル";
       btnModeToggle.className = "mode-toggle-btn is-to-normal";
-      btnModeToggle.setAttribute("aria-label", "通常モードへ切り替える");
+      btnModeToggle.setAttribute("aria-label", "ノーマルモードへ切り替える");
     } else {
-      btnModeToggle.textContent = "🏰 ダンジョン";
+      btnModeToggle.textContent = "ダンジョン";
       btnModeToggle.className = "mode-toggle-btn is-to-dungeon";
       btnModeToggle.setAttribute("aria-label", "ダンジョンモードへ切り替える");
     }
@@ -613,45 +631,55 @@
 
   function updateHeader() {
     syncModeToggleButton();
+    const isFinal = state.phase === "final";
 
     if (state.mode === "dungeon") {
-      const floorNum =
-        state.phase === "final" && state.latestDungeonRecord
-          ? state.latestDungeonRecord.clearedFloors
-          : Math.min(DUNGEON_FLOORS, state.roundIndex + 1);
-      hudProgress.textContent =
-        state.phase === "final"
-          ? `${floorNum}F / ${DUNGEON_FLOORS}F`
-          : `${floorNum}F / ${DUNGEON_FLOORS}F`;
-      hudHearts.classList.remove("hidden");
-      renderHearts(hudHearts, state.hp, state.maxHp);
+      hudProgressDots.classList.add("hidden");
+      if (isFinal) {
+        hudFloor.classList.add("hidden");
+        hudHearts.classList.add("hidden");
+        hudHearts.innerHTML = "";
+      } else {
+        const floorNum = Math.min(DUNGEON_FLOORS, state.roundIndex + 1);
+        hudFloor.textContent = `${floorNum}F / ${DUNGEON_FLOORS}F`;
+        hudFloor.classList.remove("hidden");
+        hudHearts.classList.remove("hidden");
+        renderHearts(hudHearts, state.hp, state.maxHp);
+      }
 
       const dStore = loadDungeonHistoryStore();
       const hasDungeonPlayed =
         dStore.history.length > 0 || dStore.bestDungeonScore > 0;
       if (!hasDungeonPlayed) {
-        hudBest.textContent = "BEST ---";
+        hudBestVal.textContent = "---";
       } else if (dStore.bestDungeonScore >= 5000 || dStore.bestAllClear) {
-        hudBest.textContent = "BEST 50F👑";
+        hudBestVal.textContent = "50F";
       } else {
-        hudBest.textContent = `BEST ${dStore.bestClearedFloors}F`;
+        hudBestVal.textContent = `${dStore.bestClearedFloors}F`;
       }
       return;
     }
 
+    hudFloor.classList.add("hidden");
     hudHearts.classList.add("hidden");
     hudHearts.innerHTML = "";
-    const qNum = Math.min(TOTAL_ROUNDS, state.roundIndex + 1);
-    hudProgress.textContent =
-      state.phase === "final"
-        ? `${TOTAL_ROUNDS} / ${TOTAL_ROUNDS}`
-        : `Q${qNum} / ${TOTAL_ROUNDS}`;
+
+    if (isFinal) {
+      hudProgressDots.classList.add("hidden");
+    } else {
+      hudProgressDots.classList.remove("hidden");
+      const dots = hudProgressDots.querySelectorAll(".progress-dot");
+      dots.forEach((dot, idx) => {
+        dot.classList.toggle("is-done", idx < state.roundIndex);
+        dot.classList.toggle("is-active", idx === state.roundIndex);
+      });
+    }
 
     const store = loadHistoryStore();
     const hasPlayed = store.history.length > 0 || store.bestTotal > 0;
-    hudBest.textContent = hasPlayed
-      ? `BEST ${store.bestTotal.toLocaleString()}`
-      : "BEST ---";
+    hudBestVal.textContent = hasPlayed
+      ? store.bestTotal.toLocaleString()
+      : "---";
   }
 
   function renderPaletteButtons() {
@@ -712,13 +740,14 @@
     paintingCaptionRow.classList.add("is-centered");
     stageHint.className = "guess-hint";
     stageHint.textContent = "ルーペの中心の色を当てよう";
+    stageHint.classList.remove("hidden");
 
     state.paletteItems = [];
     state.selectedPaletteIndex = null;
     paletteGrid.innerHTML = "";
     paletteGrid.classList.remove("is-revealed");
 
-    btnAction.textContent = "決定";
+    btnAction.textContent = "色を選択してください";
     btnAction.disabled = true;
   }
 
@@ -916,10 +945,14 @@
     screenPlay.classList.add("is-revealed");
 
     paintingCaptionRow.classList.remove("is-centered");
-    artworkTitle.textContent = painting.title;
+    artworkTitle.innerHTML = "";
+    artworkTitle.appendChild(document.createTextNode(painting.title));
+    const artistInline = document.createElement("span");
+    artistInline.className = "artwork-artist-inline";
+    artistInline.textContent = `/ ${painting.artist}`;
+    artworkTitle.appendChild(artistInline);
     artworkTitle.classList.remove("hidden");
-    stageHint.className = "reveal-tag";
-    stageHint.textContent = painting.artist;
+    stageHint.classList.add("hidden");
 
     previewGuess.classList.add("hidden");
     previewReveal.classList.remove("hidden");
@@ -1037,10 +1070,14 @@
   }
 
   function buildDungeonShareText(record) {
+    const rankTitle =
+      record.rankTitle ||
+      getDungeonRankInfo(record.clearedFloors, record.allClear).title;
+
     if (record.allClear) {
       return [
-        "Iro-Guesser -名画編-【ダンジョン】",
-        "👑 50F 完全制覇！",
+        "Iro-Guesser -名画編-【ダンジョンモード】",
+        `50 / 50F ALL CLEAR!【${rankTitle}】`,
         `✨ PERFECT: ${record.perfectCount} / ${DUNGEON_FLOORS}`,
         "#IroGuesser",
         getSharePublicUrl(),
@@ -1051,8 +1088,8 @@
     const emoji = getPaintingEmoji(defeat.id);
     const defeatTitle = defeat.title || "---";
     return [
-      "Iro-Guesser -名画編-【ダンジョン】",
-      `🏰 ${record.clearedFloors} / ${DUNGEON_FLOORS}F `,
+      "Iro-Guesser -名画編-【ダンジョンモード】",
+      `${record.clearedFloors} / ${DUNGEON_FLOORS}F【${rankTitle}】`,
       `✨ PERFECT: ${record.perfectCount}回 ／ 敗因: ${emoji}${defeatTitle}`,
       "#IroGuesser",
       getSharePublicUrl(),
@@ -1178,8 +1215,8 @@
 
   function formatDungeonScoreText(score) {
     const s = Math.round(Number(score) || 0);
-    if (s >= 5000) return "50F制覇";
-    return `${Math.floor(s / 100)}F 突破`;
+    if (s >= 5000) return "50F";
+    return `${Math.floor(s / 100)}F`;
   }
 
   async function renderDungeonFinalScreen(record, isNewRecord) {
@@ -1196,14 +1233,29 @@
 
     dungeonBadgeNewRecord.classList.toggle("hidden", !isNewRecord);
 
+    dungeonClearedNum.textContent = String(record.clearedFloors);
+    const pct = Math.min(100, (record.clearedFloors / DUNGEON_FLOORS) * 100);
+    dungeonBarFill.style.width = `${pct}%`;
+    dungeonRankTitle.textContent =
+      record.rankTitle ||
+      getDungeonRankInfo(record.clearedFloors, record.allClear).title;
+
     if (record.allClear) {
-      dungeonResultHeading.textContent = "👑 50F 完全制覇！";
+      const isNoMiss =
+        record.dungeonScore >= 5100 ||
+        (record.remainingHp >= DUNGEON_MAX_HP &&
+          record.perfectCount >= DUNGEON_FLOORS);
+      dungeonClearComment.textContent = isNoMiss
+        ? "PERFECT CLEAR! ノーミス全50階層制覇！"
+        : "ALL CLEAR! 全50階層制覇！";
+      dungeonClearComment.classList.remove("hidden");
       dungeonResultHearts.classList.remove("hidden");
       renderHearts(dungeonResultHearts, record.remainingHp, DUNGEON_MAX_HP);
       dungeonPerfectStat.textContent = `✨ PERFECT: ${record.perfectCount} / ${DUNGEON_FLOORS}`;
       dungeonDefeatCard.classList.add("hidden");
     } else {
-      dungeonResultHeading.textContent = `🏰 ${record.clearedFloors} / ${DUNGEON_FLOORS}F 突破`;
+      dungeonClearComment.classList.add("hidden");
+      dungeonClearComment.textContent = "";
       dungeonResultHearts.classList.add("hidden");
       dungeonResultHearts.innerHTML = "";
       dungeonPerfectStat.textContent = `✨ PERFECT: ${record.perfectCount}回`;
@@ -1325,6 +1377,7 @@
       clearedFloors,
       remainingHp: allClear ? state.hp : 0,
       allClear,
+      rankTitle: getDungeonRankInfo(clearedFloors, allClear).title,
       perfectCount: state.perfectCount,
       dungeonScore,
       defeatRound,
@@ -1556,8 +1609,8 @@
     const statusEl = document.createElement("span");
     statusEl.className = "history-total";
     statusEl.textContent = run.allClear
-      ? "👑 50F 完全制覇"
-      : `🏰 ${run.clearedFloors || 0} / ${DUNGEON_FLOORS}F 突破`;
+      ? `${DUNGEON_FLOORS} / ${DUNGEON_FLOORS}F`
+      : `${run.clearedFloors || 0} / ${DUNGEON_FLOORS}F`;
     right.appendChild(statusEl);
     if (run.allClear) {
       const heartsEl = document.createElement("div");
@@ -1748,8 +1801,8 @@
       const totalEl = document.createElement("span");
       totalEl.className = "history-total";
       totalEl.textContent = run.allClear
-        ? "👑 50F制覇"
-        : `🏰 ${run.clearedFloors || 0}F 突破`;
+        ? `${DUNGEON_FLOORS} / ${DUNGEON_FLOORS}F`
+        : `${run.clearedFloors || 0} / ${DUNGEON_FLOORS}F`;
       right.appendChild(totalEl);
       head.append(dateEl, right);
 
@@ -1865,7 +1918,7 @@
       if (intScore >= 5000) {
         const clearPill = document.createElement("span");
         clearPill.className = "ranking-clear-badge";
-        clearPill.textContent = "👑 50F制覇";
+        clearPill.textContent = "50F";
         const heartsEl = document.createElement("div");
         heartsEl.className = "heart-gauge heart-gauge-mini";
         const remHp = Math.min(
@@ -1875,7 +1928,7 @@
         renderHearts(heartsEl, remHp, DUNGEON_MAX_HP);
         scoreEl.append(clearPill, heartsEl);
       } else {
-        scoreEl.textContent = `${Math.floor(intScore / 100)}F 突破`;
+        scoreEl.textContent = `${Math.floor(intScore / 100)}F`;
       }
 
       row.append(posEl, userCol, scoreEl);
@@ -1918,8 +1971,8 @@
     state.pendingModeSwitch = target;
     modeConfirmMessage.textContent =
       target === "dungeon"
-        ? "ダンジョンモード（全50階層）に切り替えますか？\n現在のプレイ状況はリセットされます。"
-        : "通常モード（3問）に切り替えますか？\n現在のプレイ状況はリセットされます。";
+        ? "ダンジョンモードに切り替えますか？\n現在のプレイ状況はリセットされます。"
+        : "ノーマルモードに切り替えますか？\n現在のプレイ状況はリセットされます。";
     modalModeConfirm.classList.remove("hidden");
   }
 
@@ -1971,7 +2024,10 @@
   btnDungeonRetry.addEventListener("click", startNewDungeonGame);
   btnBackNormal.addEventListener("click", () => switchMode("normal"));
 
-  btnOpenHistory.addEventListener("click", () => openHistoryModal());
+  btnOpenHistory.addEventListener("click", () => openHistoryModal("normal"));
+  btnDungeonOpenHistory.addEventListener("click", () =>
+    openHistoryModal("dungeon")
+  );
   btnCloseHistory.addEventListener("click", closeHistoryModal);
 
   tabHistoryNormal.addEventListener("click", () => {
@@ -1996,6 +2052,7 @@
   });
 
   btnOpenRanking.addEventListener("click", () => openRankingModal(null));
+  btnDungeonOpenRanking.addEventListener("click", () => openRankingModal(null));
   btnCloseRanking.addEventListener("click", closeRankingModal);
   modalRanking.addEventListener("click", (e) => {
     if (e.target === modalRanking) closeRankingModal();
@@ -2058,6 +2115,7 @@
     buildShareText,
     buildDungeonShareText,
     getRankInfo,
+    getDungeonRankInfo,
     loadHistoryStore,
     recordCompletedGame,
     loadDungeonHistoryStore,
