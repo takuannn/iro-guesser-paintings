@@ -1,6 +1,6 @@
 // Firebase Firestore 設定（省エネ・週次1ドキュメント方式）
-// ノーマル編: weekly_rankings_paintings_normal/{weekId}
-// ダンジョン編: weekly_rankings_paintings_dungeon/{weekId}
+// 通常版: weekly_rankings_paintings_normal/{weekId}
+// （拡張・別ゲーム流用向けに weekly_rankings_paintings_dungeon も温存）
 // 国旗編と同じ Firebase プロジェクトを共用できます。コレクション名のみで分離されています。
 // プレースホルダー（YOUR_...）のままの場合は自動でローカルデモモードで動作します。
 window.IRO_FIREBASE_CONFIG = {
@@ -12,5 +12,5 @@ window.IRO_FIREBASE_CONFIG = {
   appId: "YOUR_APP_ID",
   normalCollectionName: "weekly_rankings_paintings_normal",
   dungeonCollectionName: "weekly_rankings_paintings_dungeon",
-  collectionName: "weekly_rankings_paintings_dungeon",
+  collectionName: "weekly_rankings_paintings_normal",
 };

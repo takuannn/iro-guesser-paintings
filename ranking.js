@@ -31,20 +31,21 @@
   const MAX_NAME_WIDTH = 20;
   const CACHE_TTL_MS = 60 * 1000;
   const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-  const PLAYER_ID_KEY = "iroguesser_paintings_dungeon_player_id";
+  const PLAYER_ID_KEY = "iroguesser_paintings_player_id";
+  const LEGACY_DUNGEON_PLAYER_ID_KEY = "iroguesser_paintings_dungeon_player_id";
 
   const cacheByWeek = new Map();
   let sdkPromise = null;
 
   function normalizeMode(mode) {
-    return mode === "normal" ? "normal" : "dungeon";
+    return mode === "dungeon" ? "dungeon" : "normal";
   }
 
-  function getModeConfig(mode = "dungeon") {
+  function getModeConfig(mode = "normal") {
     return MODES[normalizeMode(mode)];
   }
 
-  function getCollectionName(mode = "dungeon") {
+  function getCollectionName(mode = "normal") {
     const mCfg = getModeConfig(mode);
     const cfg = window.IRO_FIREBASE_CONFIG;
     if (cfg && typeof cfg === "object") {
@@ -53,7 +54,7 @@
         return specific.trim();
       }
       if (
-        mCfg.mode === "dungeon" &&
+        mCfg.mode === "normal" &&
         typeof cfg.collectionName === "string" &&
         cfg.collectionName.trim().length > 0
       ) {
@@ -63,15 +64,15 @@
     return mCfg.defaultCollection;
   }
 
-  function getLockedMessage(mode = "dungeon") {
+  function getLockedMessage(mode = "normal") {
     return getModeConfig(mode).lockedMessage;
   }
 
-  function getMinQualifyScore(mode = "dungeon") {
+  function getMinQualifyScore(mode = "normal") {
     return getModeConfig(mode).minQualifyScore;
   }
 
-  function getMaxTotalScore(mode = "dungeon") {
+  function getMaxTotalScore(mode = "normal") {
     return getModeConfig(mode).maxTotalScore;
   }
 
@@ -135,8 +136,13 @@
 
   function getPlayerId() {
     try {
-      const existing = window.localStorage.getItem(PLAYER_ID_KEY);
+      const existing =
+        window.localStorage.getItem(PLAYER_ID_KEY) ||
+        window.localStorage.getItem(LEGACY_DUNGEON_PLAYER_ID_KEY);
       if (existing && existing.length >= 8 && existing.length <= 64) {
+        if (!window.localStorage.getItem(PLAYER_ID_KEY)) {
+          window.localStorage.setItem(PLAYER_ID_KEY, existing);
+        }
         return existing;
       }
       const created = generateUuidV4();
@@ -147,7 +153,7 @@
     }
   }
 
-  function getWeeklyRegistration(weekId = getJstWeekKey(), mode = "dungeon") {
+  function getWeeklyRegistration(weekId = getJstWeekKey(), mode = "normal") {
     const cfg = getModeConfig(mode);
     try {
       const raw = window.localStorage.getItem(`${cfg.weeklyRegPrefix}${weekId}`);
@@ -167,7 +173,7 @@
     }
   }
 
-  function saveWeeklyRegistration(weekId, info, mode = "dungeon") {
+  function saveWeeklyRegistration(weekId, info, mode = "normal") {
     const cfg = getModeConfig(mode);
     try {
       window.localStorage.setItem(
@@ -293,7 +299,7 @@
       .slice(0, 10);
   }
 
-  function isEntriesLocked(entries, mode = "dungeon") {
+  function isEntriesLocked(entries, mode = "normal") {
     const cfg = getModeConfig(mode);
     return (
       Array.isArray(entries) &&
@@ -302,7 +308,7 @@
     );
   }
 
-  function getWeeklyLock(weekId = getJstWeekKey(), mode = "dungeon") {
+  function getWeeklyLock(weekId = getJstWeekKey(), mode = "normal") {
     const cfg = getModeConfig(mode);
     try {
       const raw = window.localStorage.getItem(cfg.weeklyLockKey);
@@ -319,7 +325,7 @@
     }
   }
 
-  function saveWeeklyLock(weekId, entries, mode = "dungeon") {
+  function saveWeeklyLock(weekId, entries, mode = "normal") {
     const cfg = getModeConfig(mode);
     const normalized = normalizeEntries(entries);
     if (!isEntriesLocked(normalized, cfg.mode)) return false;
@@ -334,7 +340,7 @@
     }
   }
 
-  function loadLocalEntries(weekId, mode = "dungeon") {
+  function loadLocalEntries(weekId, mode = "normal") {
     const cfg = getModeConfig(mode);
     try {
       const raw = window.localStorage.getItem(`${cfg.localRankPrefix}${weekId}`);
@@ -346,7 +352,7 @@
     }
   }
 
-  function saveLocalEntries(weekId, entries, mode = "dungeon") {
+  function saveLocalEntries(weekId, entries, mode = "normal") {
     const cfg = getModeConfig(mode);
     try {
       window.localStorage.setItem(
@@ -358,7 +364,7 @@
     }
   }
 
-  async function fetchWeeklyRanking(forceRefresh = false, mode = "dungeon") {
+  async function fetchWeeklyRanking(forceRefresh = false, mode = "normal") {
     const cfg = getModeConfig(mode);
     const weekId = getJstWeekKey();
     const cacheKey = `${cfg.mode}:${weekId}`;
@@ -438,7 +444,7 @@
     }
   }
 
-  async function submitWeeklyRanking({ mode = "dungeon", name, score, title }) {
+  async function submitWeeklyRanking({ mode = "normal", name, score, title }) {
     const cfg = getModeConfig(mode);
     const intScore = Math.round(Number(score) || 0);
     if (intScore < cfg.minQualifyScore || intScore > cfg.maxTotalScore) {
@@ -657,7 +663,7 @@
   }
 
   async function autoUpdateWeeklyRankingIfHigher({
-    mode = "dungeon",
+    mode = "normal",
     score,
     title,
   }) {
@@ -707,12 +713,14 @@
   }
 
   window.IroGuesserRanking = {
-    MIN_QUALIFY_SCORE: MODES.dungeon.minQualifyScore,
-    MAX_TOTAL_SCORE: MODES.dungeon.maxTotalScore,
+    MIN_QUALIFY_SCORE: MODES.normal.minQualifyScore,
+    MAX_TOTAL_SCORE: MODES.normal.maxTotalScore,
     NORMAL_MIN_QUALIFY_SCORE: MODES.normal.minQualifyScore,
     NORMAL_MAX_TOTAL_SCORE: MODES.normal.maxTotalScore,
+    DUNGEON_MIN_QUALIFY_SCORE: MODES.dungeon.minQualifyScore,
+    DUNGEON_MAX_TOTAL_SCORE: MODES.dungeon.maxTotalScore,
     MAX_NAME_WIDTH,
-    LOCKED_MESSAGE: MODES.dungeon.lockedMessage,
+    LOCKED_MESSAGE: MODES.normal.lockedMessage,
     getModeConfig,
     getCollectionName,
     getLockedMessage,

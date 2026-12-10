@@ -4,31 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Iro-Guesser -名画編-</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <div class="app-shell">
     <main id="app-card" class="app-card">
-      <!-- ヘッダー：中央揃えタイトル ＋ サブバー（進捗/ライフ/モード切替・BEST SCORE） -->
+      <!-- ヘッダー：中央揃えタイトル ＋ サブバー（3連進捗ドット・BEST SCORE） -->
       <header class="top-header">
         <h1 class="app-title">
           Iro-Guesser <span class="app-title-sub">-名画編-</span>
         </h1>
         <div class="sub-bar">
-          <div class="hud-left">
-            <div id="hud-progress-dots" class="progress-dots" role="status" aria-label="進行状況">
-              <span class="progress-dot is-active"></span>
-              <span class="progress-dot"></span>
-              <span class="progress-dot"></span>
-            </div>
-            <span id="hud-floor" class="hud-chip hidden">1F / 50F</span>
-            <div id="hud-hearts" class="heart-gauge hidden" aria-label="ライフ"></div>
-            <button
-              id="btn-mode-toggle"
-              class="mode-toggle-btn is-normal"
-              type="button"
-              aria-label="ダンジョンモードへ切り替える"
-            >ノーマル ⇄</button>
+          <div id="hud-progress-dots" class="progress-dots" role="status" aria-label="進行状況">
+            <span class="progress-dot is-active"></span>
+            <span class="progress-dot"></span>
+            <span class="progress-dot"></span>
           </div>
           <span id="hud-best" class="hud-chip hud-best">
             <span class="hud-best-label">BEST SCORE</span>
@@ -92,11 +82,6 @@
                   <span id="pill-speed-bonus" class="score-pill score-pill-speed">0.0秒</span>
                 </div>
               </div>
-              <div id="reveal-status-dungeon" class="reveal-dungeon-left hidden">
-                <span id="dungeon-perfect-badge" class="badge-perfect hidden">PERFECT!</span>
-                <span id="dungeon-heal-badge" class="dungeon-heal-badge hidden">❤︎ +0.5</span>
-                <span id="dungeon-damage-badge" class="dungeon-damage-badge hidden">❤︎ -0.5</span>
-              </div>
             </div>
             <div class="compare-joined">
               <div id="chip-guess" class="compare-half">
@@ -119,11 +104,11 @@
         <button id="btn-action" type="button" class="btn-primary" disabled>色を選択してください</button>
       </section>
 
-      <!-- ノーマルモード 最終リザルト画面（共通3段フォーマット） -->
+      <!-- 最終リザルト画面（国旗編と完全統一フォーマット） -->
       <section id="screen-final" class="final-section hidden">
         <div class="final-summary-card">
           <div class="final-meta-row">
-            <span class="final-date-badge">ノーマルモード</span>
+            <span class="final-date-badge">最終結果</span>
             <span id="badge-new-record" class="badge-new-record hidden">NEW RECORD!</span>
           </div>
           <div class="final-score-line">
@@ -141,7 +126,7 @@
 
         <div id="final-list" class="final-list"></div>
 
-        <!-- ノーマル専用 ウィークリー世界ランキング登録枠 -->
+        <!-- ウィークリー世界ランキング登録枠 -->
         <div id="normal-ranking-qualify-box" class="ranking-qualify-box">
           <div id="normal-ranking-form-wrap" class="ranking-form-wrap hidden">
             <div class="ranking-qualify-head">🏆 13,000pt到達！世界TOP10に挑戦</div>
@@ -155,7 +140,7 @@
               />
               <span id="normal-name-width-counter" class="name-width-counter">0/20</span>
             </div>
-            <button id="btn-submit-normal-ranking" type="button" class="btn-register-rank">ランキングに登録</button>
+            <button id="btn-submit-normal-ranking" type="button" class="btn-register-rank">世界ランクに登録</button>
             <p id="normal-ranking-submit-status" class="ranking-submit-status hidden"></p>
           </div>
           <div id="normal-ranking-auto-wrap" class="ranking-auto-wrap hidden">
@@ -169,9 +154,8 @@
           </div>
         </div>
 
+        <!-- リザルト操作エリア（2段構成：もう一度 ／ Xでシェア・🕒・🏆） -->
         <button id="btn-play-again" type="button" class="btn-primary btn-final-main">もう一度</button>
-
-        <button id="btn-start-dungeon-cta" type="button" class="btn-mode-cta">ダンジョンモードへ</button>
 
         <div class="final-bottom-row">
           <a
@@ -185,117 +169,17 @@
           <button id="btn-open-ranking" type="button" class="btn-final-icon" aria-label="世界ランク" title="世界ランク">🏆</button>
         </div>
       </section>
-
-      <!-- ダンジョンモード 最終リザルト画面（共通3段フォーマット） -->
-      <section id="screen-dungeon-final" class="final-section hidden">
-        <div class="final-summary-card">
-          <div class="final-meta-row">
-            <span class="final-date-badge">ダンジョンモード</span>
-            <span id="dungeon-badge-new-record" class="badge-new-record hidden">NEW RECORD!</span>
-          </div>
-          <div class="final-score-line">
-            <span id="dungeon-cleared-num" class="final-total">0F</span>
-            <span class="final-max">/ 50F</span>
-            <span id="dungeon-perfect-stat" class="dungeon-perfect-inline">✨ PERFECT: 0回</span>
-          </div>
-          <p id="dungeon-clear-comment" class="dungeon-clear-comment hidden"></p>
-          <div id="dungeon-result-hearts" class="heart-gauge heart-gauge-lg hidden" aria-label="残りライフ"></div>
-          <div class="final-bar-track">
-            <div id="dungeon-bar-fill" class="final-bar-fill" style="width: 0%"></div>
-          </div>
-          <div class="final-title-row">
-            <span class="final-title-label">称号ランク</span>
-            <span id="dungeon-rank-title" class="final-rank-title">---</span>
-          </div>
-        </div>
-
-        <!-- 最終問題（途中終了時のみ） -->
-        <div id="dungeon-defeat-card" class="dungeon-defeat-card hidden">
-          <div class="dungeon-defeat-head">
-            <span class="dungeon-defeat-label">最終問題</span>
-            <span id="dungeon-defeat-damage" class="dungeon-damage-badge">❤︎ -1.0</span>
-          </div>
-          <div class="dungeon-defeat-body">
-            <img id="dungeon-defeat-img" class="dungeon-defeat-img" alt="最終問題" />
-            <div class="dungeon-defeat-info">
-              <div id="dungeon-defeat-title" class="dungeon-defeat-title">---</div>
-              <div id="dungeon-defeat-artist" class="dungeon-defeat-artist">---</div>
-              <div class="compare-joined dungeon-defeat-compare">
-                <div id="dungeon-defeat-chip-guess" class="compare-half compare-half-sm">
-                  <span class="compare-role">あなた</span>
-                </div>
-                <div id="dungeon-defeat-chip-target" class="compare-half compare-half-sm">
-                  <span class="compare-role">正解</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- ダンジョン専用 ウィークリー世界ランキング登録枠 -->
-        <div id="ranking-qualify-box" class="ranking-qualify-box">
-          <div id="ranking-form-wrap" class="ranking-form-wrap hidden">
-            <div class="ranking-qualify-head">🏆 10F到達！世界TOP10に挑戦</div>
-            <div class="ranking-input-row">
-              <input
-                id="input-player-name"
-                class="ranking-name-input"
-                type="text"
-                placeholder="ニックネーム（全角10 / 半角20）"
-                autocomplete="nickname"
-              />
-              <span id="name-width-counter" class="name-width-counter">0/20</span>
-            </div>
-            <button id="btn-submit-ranking" type="button" class="btn-register-rank">ランキングに登録</button>
-            <p id="ranking-submit-status" class="ranking-submit-status hidden"></p>
-          </div>
-          <div id="ranking-auto-wrap" class="ranking-auto-wrap hidden">
-            <p id="ranking-auto-text" class="ranking-auto-text"></p>
-          </div>
-          <div id="ranking-locked-wrap" class="ranking-locked-wrap hidden">
-            <p id="ranking-locked-text" class="ranking-locked-text"></p>
-          </div>
-          <div id="ranking-encourage-wrap" class="ranking-encourage-wrap hidden">
-            <p id="ranking-encourage-text" class="ranking-encourage-text"></p>
-          </div>
-        </div>
-
-        <button id="btn-dungeon-retry" type="button" class="btn-primary btn-final-main">もう一度</button>
-
-        <button id="btn-back-normal" type="button" class="btn-mode-cta">ノーマルモードへ</button>
-
-        <div class="final-bottom-row">
-          <a
-            id="btn-dungeon-share-x"
-            class="btn-share-x btn-final-share"
-            href="#"
-            target="_blank"
-            rel="noopener noreferrer"
-          >Xでシェア</a>
-          <button id="btn-dungeon-open-history" type="button" class="btn-final-icon" aria-label="履歴" title="履歴">🕒</button>
-          <button id="btn-dungeon-open-ranking" type="button" class="btn-final-icon" aria-label="世界ランク" title="世界ランク">🏆</button>
-        </div>
-      </section>
     </main>
   </div>
 
-  <!-- モーダル: 直近10ゲーム履歴（ノーマル / ダンジョン タブ切替） -->
+  <!-- モーダル: 直近10ゲーム履歴 -->
   <div id="modal-history" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
     <div class="modal-card">
       <div class="modal-head">
         <h2 id="history-modal-title" class="modal-title">🕒 直近10ゲーム履歴</h2>
         <button id="btn-close-history" type="button" class="modal-close-btn" aria-label="閉じる">✕</button>
       </div>
-      <div class="history-tabs" role="tablist" aria-label="履歴モード切替">
-        <button id="tab-history-normal" type="button" class="history-tab is-active" role="tab" aria-selected="true">ノーマル</button>
-        <button id="tab-history-dungeon" type="button" class="history-tab" role="tab" aria-selected="false">ダンジョン</button>
-      </div>
       <div id="history-list" class="history-list"></div>
-      <div id="history-dungeon-floors-view" class="history-dungeon-floors-view hidden">
-        <button id="btn-dungeon-floors-back" type="button" class="history-back-btn">← 履歴一覧に戻る</button>
-        <div id="history-dungeon-run-summary" class="history-dungeon-run-summary"></div>
-        <div id="history-dungeon-floors-list" class="history-dungeon-floors-list"></div>
-      </div>
       <div id="history-detail-view" class="history-detail-view hidden">
         <button id="btn-history-back" type="button" class="history-back-btn">← 履歴一覧に戻る</button>
         <div class="stage-box">
@@ -337,12 +221,6 @@
               <span id="history-pill-speed-bonus" class="score-pill score-pill-speed">0.0秒</span>
             </div>
           </div>
-          <div id="history-detail-dungeon-wrap" class="reveal-dungeon-left hidden">
-            <span id="history-detail-floor-tag" class="hud-chip">1F</span>
-            <span id="history-detail-dungeon-perfect" class="badge-perfect hidden">PERFECT!</span>
-            <span id="history-detail-dungeon-heal" class="dungeon-heal-badge hidden">❤︎ +0.5</span>
-            <span id="history-detail-dungeon-damage" class="dungeon-damage-badge hidden">❤︎ -0.5</span>
-          </div>
         </div>
         <div class="compare-joined">
           <div id="history-chip-guess" class="compare-half">
@@ -358,20 +236,16 @@
     </div>
   </div>
 
-  <!-- モーダル: ウィークリー世界ランキング（ノーマル / ダンジョン タブ切替） -->
+  <!-- モーダル: ウィークリー世界ランク TOP10 -->
   <div id="modal-ranking" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ranking-modal-title">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="ranking-modal-title" class="modal-title">🏆 世界ランキング TOP10</h2>
+        <h2 id="ranking-modal-title" class="modal-title">🏆 ウィークリー世界ランク TOP10</h2>
         <button id="btn-close-ranking" type="button" class="modal-close-btn" aria-label="閉じる">✕</button>
       </div>
-      <div class="history-tabs" role="tablist" aria-label="ランキングモード切替">
-        <button id="tab-ranking-normal" type="button" class="history-tab is-active" role="tab" aria-selected="true">ノーマル</button>
-        <button id="tab-ranking-dungeon" type="button" class="history-tab" role="tab" aria-selected="false">ダンジョン</button>
-      </div>
       <div class="ranking-countdown-banner">
-        <span>毎週日曜 0:00 (JST) リセット</span>
-        <span id="ranking-countdown" class="ranking-countdown-time">あと --:--:--</span>
+        <span>毎週日曜 0:00 (JST) リセット ／ 次回リセットまであと</span>
+        <strong id="ranking-countdown" class="ranking-countdown-time">--:--:--</strong>
       </div>
       <p id="ranking-locked-banner" class="ranking-locked-banner hidden"></p>
       <p id="ranking-mode-note" class="ranking-mode-note hidden"></p>
@@ -379,42 +253,9 @@
     </div>
   </div>
 
-  <!-- モーダル: モード切替確認 -->
-  <div id="modal-mode-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mode-confirm-title">
-    <div class="modal-card confirm-card">
-      <div class="modal-head">
-        <h2 id="mode-confirm-title" class="modal-title">切替確認</h2>
-      </div>
-      <p id="mode-confirm-message" class="confirm-message"></p>
-      <p class="confirm-note">※現在のプレイ状況はリセットされます</p>
-      <div class="confirm-modes-box">
-        <div id="confirm-mode-normal" class="confirm-mode-item">
-          <div class="confirm-mode-name">ノーマルモード</div>
-          <div class="confirm-mode-desc">3問チャレンジ（15,000点満点）。色の近さと解答スピードで採点。世界ランク対応。</div>
-        </div>
-        <div id="confirm-mode-dungeon" class="confirm-mode-item">
-          <div class="confirm-mode-name">ダンジョンモード</div>
-          <div class="confirm-mode-desc">全50階層・ライフ5個。色がズレるほどダメージ。世界ランク対応。</div>
-        </div>
-      </div>
-      <div class="confirm-rule-box">
-        <div id="confirm-rule-ring" class="confirm-rule-ring" aria-hidden="true"></div>
-        <div class="confirm-rule-text">
-          <div class="confirm-rule-heading">色が近いほど高得点・低ダメージ</div>
-          <div class="confirm-rule-line">真上（正解）：4,500pt＋速答 ／ ダメージなし</div>
-          <div class="confirm-rule-line">1つ離れるごとに：-500pt ／ ❤︎ -0.5</div>
-        </div>
-      </div>
-      <div class="confirm-actions">
-        <button id="btn-mode-cancel" type="button" class="btn-secondary-nav">キャンセル</button>
-        <button id="btn-mode-confirm" type="button" class="btn-primary">切り替える</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="paintings.js?v=8"></script>
-  <script src="firebase-config.js?v=8"></script>
-  <script src="ranking.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="paintings.js?v=9"></script>
+  <script src="firebase-config.js?v=9"></script>
+  <script src="ranking.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
