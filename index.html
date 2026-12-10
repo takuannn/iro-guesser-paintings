@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Iro-Guesser -名画編-</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body>
   <div class="app-shell">
@@ -25,9 +25,10 @@
             <div id="hud-hearts" class="heart-gauge hidden" aria-label="ライフ"></div>
             <button
               id="btn-mode-toggle"
-              class="mode-toggle-btn is-to-dungeon"
+              class="mode-toggle-btn is-normal"
               type="button"
-            >ダンジョン</button>
+              aria-label="ダンジョンモードへ切り替える"
+            >ノーマル ⇄</button>
           </div>
           <span id="hud-best" class="hud-chip hud-best">
             <span class="hud-best-label">BEST SCORE</span>
@@ -78,28 +79,31 @@
         </div>
 
         <div id="preview-reveal" class="preview-reveal-wrap hidden">
-          <div class="reveal-score-row">
-            <div id="reveal-score-normal" class="reveal-score-left">
-              <span id="round-score-num" class="round-score-num">0</span>
-              <span class="round-score-unit">pt</span>
-              <span id="badge-perfect" class="badge-perfect hidden">PERFECT!</span>
+          <div class="reveal-info-col">
+            <div class="reveal-score-row">
+              <div id="reveal-score-normal" class="reveal-score-left">
+                <span id="round-score-num" class="round-score-num">0</span>
+                <span class="round-score-unit">pt</span>
+                <span id="badge-perfect" class="badge-perfect hidden">PERFECT!</span>
+              </div>
+              <div id="reveal-status-dungeon" class="reveal-dungeon-left hidden">
+                <span id="dungeon-perfect-badge" class="badge-perfect hidden">PERFECT!</span>
+                <span id="dungeon-heal-badge" class="dungeon-heal-badge hidden">❤︎ +0.5</span>
+                <span id="dungeon-damage-badge" class="dungeon-damage-badge hidden">❤︎ -0.5</span>
+              </div>
             </div>
-            <div id="reveal-status-dungeon" class="reveal-dungeon-left hidden">
-              <span id="dungeon-perfect-badge" class="badge-perfect hidden">PERFECT!</span>
-              <span id="dungeon-heal-badge" class="dungeon-heal-badge hidden">❤︎ +0.5</span>
-              <span id="dungeon-damage-badge" class="dungeon-damage-badge hidden">❤︎ -0.5</span>
+            <div class="compare-joined">
+              <div id="chip-guess" class="compare-half">
+                <span class="compare-role">あなた</span>
+                <span id="chip-guess-val" class="compare-code"></span>
+              </div>
+              <div id="chip-target" class="compare-half">
+                <span class="compare-role">正解</span>
+                <span id="chip-target-val" class="compare-code"></span>
+              </div>
             </div>
           </div>
-          <div class="compare-joined">
-            <div id="chip-guess" class="compare-half">
-              <span class="compare-role">あなたの色</span>
-              <span id="chip-guess-val" class="compare-code"></span>
-            </div>
-            <div id="chip-target" class="compare-half">
-              <span class="compare-role">正解の色</span>
-              <span id="chip-target-val" class="compare-code"></span>
-            </div>
-          </div>
+          <div id="reveal-ring-wrap" class="reveal-ring-wrap" aria-label="16色採点リング"></div>
         </div>
 
         <!-- 色相均等16分割ランダムパレット（4×4） -->
@@ -156,7 +160,7 @@
             <span id="dungeon-badge-new-record" class="badge-new-record hidden">NEW RECORD!</span>
           </div>
           <div class="final-score-line">
-            <span id="dungeon-cleared-num" class="final-total">0</span>
+            <span id="dungeon-cleared-num" class="final-total">0F</span>
             <span class="final-max">/ 50F</span>
             <span id="dungeon-perfect-stat" class="dungeon-perfect-inline">✨ PERFECT: 0回</span>
           </div>
@@ -335,9 +339,28 @@
   <div id="modal-mode-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mode-confirm-title">
     <div class="modal-card confirm-card">
       <div class="modal-head">
-        <h2 id="mode-confirm-title" class="modal-title">モード切替の確認</h2>
+        <h2 id="mode-confirm-title" class="modal-title">切替確認</h2>
       </div>
       <p id="mode-confirm-message" class="confirm-message"></p>
+      <p class="confirm-note">※現在のプレイ状況はリセットされます</p>
+      <div class="confirm-modes-box">
+        <div id="confirm-mode-normal" class="confirm-mode-item">
+          <div class="confirm-mode-name">ノーマルモード</div>
+          <div class="confirm-mode-desc">3問チャレンジ（300点満点）。正解に近い色ほど高得点。</div>
+        </div>
+        <div id="confirm-mode-dungeon" class="confirm-mode-item">
+          <div class="confirm-mode-name">ダンジョンモード</div>
+          <div class="confirm-mode-desc">全50階層・ライフ5個。色がズレるほどダメージ。世界ランク対応。</div>
+        </div>
+      </div>
+      <div class="confirm-rule-box">
+        <div id="confirm-rule-ring" class="confirm-rule-ring" aria-hidden="true"></div>
+        <div class="confirm-rule-text">
+          <div class="confirm-rule-heading">色が近いほど高得点・低ダメージ</div>
+          <div class="confirm-rule-line">真上（正解）：100pt ／ ダメージなし</div>
+          <div class="confirm-rule-line">1つ離れるごとに：-10pt ／ ❤︎ -0.5</div>
+        </div>
+      </div>
       <div class="confirm-actions">
         <button id="btn-mode-cancel" type="button" class="btn-secondary-nav">キャンセル</button>
         <button id="btn-mode-confirm" type="button" class="btn-primary">切り替える</button>
@@ -345,9 +368,9 @@
     </div>
   </div>
 
-  <script src="paintings.js?v=6"></script>
-  <script src="firebase-config.js?v=6"></script>
-  <script src="ranking.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="paintings.js?v=7"></script>
+  <script src="firebase-config.js?v=7"></script>
+  <script src="ranking.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

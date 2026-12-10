@@ -78,6 +78,7 @@
   const chipGuessVal = document.getElementById("chip-guess-val");
   const chipTarget = document.getElementById("chip-target");
   const chipTargetVal = document.getElementById("chip-target-val");
+  const revealRingWrap = document.getElementById("reveal-ring-wrap");
 
   const paletteGrid = document.getElementById("palette-grid");
   const btnAction = document.getElementById("btn-action");
@@ -129,6 +130,9 @@
   // モード切替確認モーダルDOM
   const modalModeConfirm = document.getElementById("modal-mode-confirm");
   const modeConfirmMessage = document.getElementById("mode-confirm-message");
+  const confirmModeNormal = document.getElementById("confirm-mode-normal");
+  const confirmModeDungeon = document.getElementById("confirm-mode-dungeon");
+  const confirmRuleRing = document.getElementById("confirm-rule-ring");
   const btnModeCancel = document.getElementById("btn-mode-cancel");
   const btnModeConfirm = document.getElementById("btn-mode-confirm");
 
@@ -615,16 +619,203 @@
     };
   }
 
+  // --- 16色採点リングSVG描画 ---
+  function renderHue16Ring(
+    container,
+    paletteItems,
+    chosenK,
+    stepDiff,
+    options = {}
+  ) {
+    if (!container) return;
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const itemsByK = new Array(16).fill(null);
+    if (Array.isArray(paletteItems)) {
+      paletteItems.forEach((item) => {
+        if (item && typeof item.k === "number" && item.k >= 0 && item.k < 16) {
+          itemsByK[item.k] = item;
+        }
+      });
+    }
+
+    const normChosenK = ((Math.round(Number(chosenK) || 0) % 16) + 16) % 16;
+    const normDiff = Math.min(normChosenK, 16 - normChosenK);
+    const diff =
+      typeof stepDiff === "number" && stepDiff >= 0
+        ? Math.min(8, Math.round(stepDiff))
+        : normDiff;
+
+    const cx = 38;
+    const cy = 38;
+    const ringR = 29;
+    const arcR = 22.5;
+    const posOf = (k, r) => {
+      const angle = -Math.PI / 2 + k * (Math.PI / 8);
+      return {
+        x: cx + r * Math.cos(angle),
+        y: cy + r * Math.sin(angle),
+      };
+    };
+
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "hue-ring-svg");
+    svg.setAttribute("viewBox", "0 0 76 76");
+    svg.setAttribute("aria-hidden", "true");
+    svg.dataset.stepDiff = String(diff);
+    svg.dataset.chosenK = String(normChosenK);
+
+    // ベースリング線
+    const track = document.createElementNS(SVG_NS, "circle");
+    track.setAttribute("cx", String(cx));
+    track.setAttribute("cy", String(cy));
+    track.setAttribute("r", String(ringR));
+    track.setAttribute("fill", "none");
+    track.setAttribute("stroke", "#e2e8f0");
+    track.setAttribute("stroke-width", "1");
+    svg.appendChild(track);
+
+    // 最短経路アーク（正解12時 → 選択位置）
+    if (diff > 0 && normChosenK !== 0) {
+      const startPt = posOf(0, arcR);
+      const endPt = posOf(normChosenK, arcR);
+      const sweepFlag = normChosenK <= 8 ? 1 : 0;
+      const arc = document.createElementNS(SVG_NS, "path");
+      arc.setAttribute(
+        "d",
+        `M ${startPt.x.toFixed(2)} ${startPt.y.toFixed(
+          2
+        )} A ${arcR} ${arcR} 0 0 ${sweepFlag} ${endPt.x.toFixed(
+          2
+        )} ${endPt.y.toFixed(2)}`
+      );
+      arc.setAttribute("fill", "none");
+      arc.setAttribute("stroke", "#1e293b");
+      arc.setAttribute("stroke-width", "2.2");
+      arc.setAttribute("stroke-linecap", "round");
+      arc.setAttribute("data-ring-arc", "1");
+      svg.appendChild(arc);
+    }
+
+    // 通常ドット（k=0と選択ドット以外）
+    for (let k = 0; k < 16; k += 1) {
+      if (k === 0 || (diff > 0 && k === normChosenK)) continue;
+      const item = itemsByK[k];
+      const pt = posOf(k, ringR);
+      const dot = document.createElementNS(SVG_NS, "circle");
+      dot.setAttribute("cx", pt.x.toFixed(2));
+      dot.setAttribute("cy", pt.y.toFixed(2));
+      dot.setAttribute("r", "3.7");
+      dot.setAttribute("fill", item ? item.hex : "#cbd5e1");
+      dot.setAttribute("stroke", "rgba(15, 23, 42, 0.28)");
+      dot.setAttribute("stroke-width", "0.7");
+      dot.setAttribute("data-ring-k", String(k));
+      svg.appendChild(dot);
+    }
+
+    // 選択色ドット強調（不正解時）
+    if (diff > 0 && normChosenK !== 0) {
+      const chosenItem = itemsByK[normChosenK];
+      const pt = posOf(normChosenK, ringR);
+      const halo = document.createElementNS(SVG_NS, "circle");
+      halo.setAttribute("cx", pt.x.toFixed(2));
+      halo.setAttribute("cy", pt.y.toFixed(2));
+      halo.setAttribute("r", "6.2");
+      halo.setAttribute("fill", "#ffffff");
+      svg.appendChild(halo);
+
+      const cDot = document.createElementNS(SVG_NS, "circle");
+      cDot.setAttribute("cx", pt.x.toFixed(2));
+      cDot.setAttribute("cy", pt.y.toFixed(2));
+      cDot.setAttribute("r", "4.9");
+      cDot.setAttribute("fill", chosenItem ? chosenItem.hex : "#64748b");
+      cDot.setAttribute("stroke", "#0f172a");
+      cDot.setAttribute("stroke-width", "1.5");
+      cDot.setAttribute("data-ring-k", String(normChosenK));
+      cDot.setAttribute("data-ring-chosen", "1");
+      svg.appendChild(cDot);
+    }
+
+    // 正解色ドット（12時位置固定・白＋ダークグレー枠＋チェックマーク）
+    {
+      const ansItem = itemsByK[0];
+      const pt = posOf(0, ringR);
+      const halo = document.createElementNS(SVG_NS, "circle");
+      halo.setAttribute("cx", pt.x.toFixed(2));
+      halo.setAttribute("cy", pt.y.toFixed(2));
+      halo.setAttribute("r", "6.9");
+      halo.setAttribute("fill", "#ffffff");
+      svg.appendChild(halo);
+
+      const ansDot = document.createElementNS(SVG_NS, "circle");
+      ansDot.setAttribute("cx", pt.x.toFixed(2));
+      ansDot.setAttribute("cy", pt.y.toFixed(2));
+      ansDot.setAttribute("r", "5.5");
+      ansDot.setAttribute("fill", ansItem ? ansItem.hex : "#ef4444");
+      ansDot.setAttribute("stroke", "#1E293B");
+      ansDot.setAttribute("stroke-width", "1.5");
+      ansDot.setAttribute("data-ring-k", "0");
+      ansDot.setAttribute("data-ring-answer", "1");
+      svg.appendChild(ansDot);
+
+      const checkColor =
+        ansItem && ansItem.rgb ? getContrastTextColor(ansItem.rgb) : "#ffffff";
+      const check = document.createElementNS(SVG_NS, "path");
+      check.setAttribute(
+        "d",
+        `M ${(pt.x - 2.3).toFixed(2)} ${(pt.y + 0.1).toFixed(2)} L ${(
+          pt.x - 0.6
+        ).toFixed(2)} ${(pt.y + 1.8).toFixed(2)} L ${(pt.x + 2.5).toFixed(
+          2
+        )} ${(pt.y - 1.7).toFixed(2)}`
+      );
+      check.setAttribute("fill", "none");
+      check.setAttribute("stroke", checkColor);
+      check.setAttribute("stroke-width", "1.4");
+      check.setAttribute("stroke-linecap", "round");
+      check.setAttribute("stroke-linejoin", "round");
+      svg.appendChild(check);
+    }
+
+    // 中央ラベル
+    const label = document.createElementNS(SVG_NS, "text");
+    label.setAttribute("x", String(cx));
+    label.setAttribute("y", String(cy));
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("dominant-baseline", "central");
+    const customLabel =
+      typeof options.centerLabel === "string" ? options.centerLabel : null;
+    if (customLabel !== null) {
+      label.textContent = customLabel;
+      label.setAttribute("fill", "#0f172a");
+      label.setAttribute("font-size", "9.5");
+      label.setAttribute("font-weight", "800");
+    } else if (diff === 0) {
+      label.textContent = "±0";
+      label.setAttribute("fill", "#059669");
+      label.setAttribute("font-size", "12");
+      label.setAttribute("font-weight", "900");
+    } else {
+      label.textContent = `ズレ ${diff}`;
+      label.setAttribute("fill", "#0f172a");
+      label.setAttribute("font-size", "9.5");
+      label.setAttribute("font-weight", "800");
+    }
+    svg.appendChild(label);
+
+    container.innerHTML = "";
+    container.appendChild(svg);
+  }
+
   // --- UI同期 ---
   function syncModeToggleButton() {
     const isDungeon = state.mode === "dungeon";
     if (isDungeon) {
-      btnModeToggle.textContent = "ノーマル";
-      btnModeToggle.className = "mode-toggle-btn is-to-normal";
+      btnModeToggle.textContent = "ダンジョン ⇄";
+      btnModeToggle.className = "mode-toggle-btn is-dungeon";
       btnModeToggle.setAttribute("aria-label", "ノーマルモードへ切り替える");
     } else {
-      btnModeToggle.textContent = "ダンジョン";
-      btnModeToggle.className = "mode-toggle-btn is-to-dungeon";
+      btnModeToggle.textContent = "ノーマル ⇄";
+      btnModeToggle.className = "mode-toggle-btn is-normal";
       btnModeToggle.setAttribute("aria-label", "ダンジョンモードへ切り替える");
     }
   }
@@ -746,6 +937,7 @@
     state.selectedPaletteIndex = null;
     paletteGrid.innerHTML = "";
     paletteGrid.classList.remove("is-revealed");
+    revealRingWrap.innerHTML = "";
 
     btnAction.textContent = "色を選択してください";
     btnAction.disabled = true;
@@ -986,6 +1178,8 @@
     chipTarget.style.color = getContrastTextColor(targetRgb);
     chipTargetVal.textContent = rgbToHex(targetRgb);
 
+    renderHue16Ring(revealRingWrap, state.paletteItems, chosenItem.k, stepDiff);
+
     // 16色パレット上に正解・選択ハイライトを表示してロック
     paletteGrid.classList.add("is-revealed");
     Array.from(paletteGrid.children).forEach((btn, idx) => {
@@ -1077,7 +1271,7 @@
     if (record.allClear) {
       return [
         "Iro-Guesser -名画編-【ダンジョンモード】",
-        `50 / 50F ALL CLEAR!【${rankTitle}】`,
+        `50F / 50F ALL CLEAR!【${rankTitle}】`,
         `✨ PERFECT: ${record.perfectCount} / ${DUNGEON_FLOORS}`,
         "#IroGuesser",
         getSharePublicUrl(),
@@ -1089,7 +1283,7 @@
     const defeatTitle = defeat.title || "---";
     return [
       "Iro-Guesser -名画編-【ダンジョンモード】",
-      `${record.clearedFloors} / ${DUNGEON_FLOORS}F【${rankTitle}】`,
+      `${record.clearedFloors}F / ${DUNGEON_FLOORS}F【${rankTitle}】`,
       `✨ PERFECT: ${record.perfectCount}回 ／ 敗因: ${emoji}${defeatTitle}`,
       "#IroGuesser",
       getSharePublicUrl(),
@@ -1233,7 +1427,7 @@
 
     dungeonBadgeNewRecord.classList.toggle("hidden", !isNewRecord);
 
-    dungeonClearedNum.textContent = String(record.clearedFloors);
+    dungeonClearedNum.textContent = `${record.clearedFloors}F`;
     const pct = Math.min(100, (record.clearedFloors / DUNGEON_FLOORS) * 100);
     dungeonBarFill.style.width = `${pct}%`;
     dungeonRankTitle.textContent =
@@ -1609,8 +1803,8 @@
     const statusEl = document.createElement("span");
     statusEl.className = "history-total";
     statusEl.textContent = run.allClear
-      ? `${DUNGEON_FLOORS} / ${DUNGEON_FLOORS}F`
-      : `${run.clearedFloors || 0} / ${DUNGEON_FLOORS}F`;
+      ? `${DUNGEON_FLOORS}F / ${DUNGEON_FLOORS}F`
+      : `${run.clearedFloors || 0}F / ${DUNGEON_FLOORS}F`;
     right.appendChild(statusEl);
     if (run.allClear) {
       const heartsEl = document.createElement("div");
@@ -1801,8 +1995,8 @@
       const totalEl = document.createElement("span");
       totalEl.className = "history-total";
       totalEl.textContent = run.allClear
-        ? `${DUNGEON_FLOORS} / ${DUNGEON_FLOORS}F`
-        : `${run.clearedFloors || 0} / ${DUNGEON_FLOORS}F`;
+        ? `${DUNGEON_FLOORS}F / ${DUNGEON_FLOORS}F`
+        : `${run.clearedFloors || 0}F / ${DUNGEON_FLOORS}F`;
       right.appendChild(totalEl);
       head.append(dateEl, right);
 
@@ -1966,13 +2160,31 @@
     }
   }
 
+  function initConfirmRuleDiagram() {
+    if (!confirmRuleRing || confirmRuleRing.childElementCount > 0) return;
+    const samplePalette = generateHue16Palette(
+      { r: 225, g: 75, b: 65 },
+      () => 0.5
+    );
+    renderHue16Ring(confirmRuleRing, samplePalette, 2, 2, {
+      centerLabel: "ズレ 2",
+    });
+  }
+
   function openModeConfirmModal(targetMode) {
     const target = targetMode === "dungeon" ? "dungeon" : "normal";
     state.pendingModeSwitch = target;
+    initConfirmRuleDiagram();
     modeConfirmMessage.textContent =
       target === "dungeon"
-        ? "ダンジョンモードに切り替えますか？\n現在のプレイ状況はリセットされます。"
-        : "ノーマルモードに切り替えますか？\n現在のプレイ状況はリセットされます。";
+        ? "ダンジョンモードに切り替えますか？"
+        : "ノーマルモードに切り替えますか？";
+    if (confirmModeNormal) {
+      confirmModeNormal.classList.toggle("is-target", target === "normal");
+    }
+    if (confirmModeDungeon) {
+      confirmModeDungeon.classList.toggle("is-target", target === "dungeon");
+    }
     modalModeConfirm.classList.remove("hidden");
   }
 
@@ -2138,11 +2350,14 @@
     openRankingModal,
     openModeConfirmModal,
     closeModeConfirmModal,
+    renderHue16Ring,
     fitCanvasSize,
     startRound,
     getCurrentState: () => state,
   });
 
+  // 切替確認モーダル用の16色ミニ図解を初期化
+  initConfirmRuleDiagram();
   // 初回起動：即座に通常モードQ1/3を開始
   startNewNormalGame();
 })();

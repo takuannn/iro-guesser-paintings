@@ -192,16 +192,16 @@ body {
   transition: transform 0.08s ease, filter 0.14s ease, background-color 0.14s ease;
 }
 
-.mode-toggle-btn.is-to-dungeon {
-  background: #1e293b;
-  border: 1px solid #1e293b;
-  color: #fbbf24;
-}
-
-.mode-toggle-btn.is-to-normal {
+.mode-toggle-btn.is-normal {
   background: var(--accent-soft);
   border: 1px solid #bfdbfe;
   color: var(--accent);
+}
+
+.mode-toggle-btn.is-dungeon {
+  background: #1e293b;
+  border: 1px solid #1e293b;
+  color: #fbbf24;
 }
 
 .mode-toggle-btn:hover {
@@ -431,9 +431,34 @@ body {
 
 .preview-reveal-wrap {
   display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.reveal-info-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.reveal-ring-wrap {
+  width: 68px;
+  height: 68px;
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hue-ring-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 .reveal-score-row {
@@ -524,23 +549,26 @@ body {
 
 .compare-half {
   height: 31px;
-  padding: 0 9px;
+  padding: 0 7px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
 }
 
 .compare-role {
   font-size: 0.66rem;
   font-weight: 800;
   opacity: 0.92;
+  white-space: nowrap;
 }
 
 .compare-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.68rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 /* 16-Color Equidistant Hue Palette (4 cols x 4 rows) */
@@ -926,18 +954,104 @@ body {
 }
 
 .confirm-card {
-  max-width: 340px;
-  gap: 12px;
+  max-width: 356px;
+  gap: 8px;
+  padding: 12px 13px;
 }
 
 .confirm-message {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.35;
+  text-align: center;
+}
+
+.confirm-note {
+  margin: -4px 0 0;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.confirm-modes-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.confirm-mode-item {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.confirm-mode-item.is-target {
+  background: var(--accent-soft);
+  border-color: #93c5fd;
+}
+
+.confirm-mode-name {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.confirm-mode-item.is-target .confirm-mode-name {
+  color: var(--accent);
+}
+
+.confirm-mode-desc {
+  font-size: 0.69rem;
   font-weight: 600;
   color: var(--text-secondary);
-  line-height: 1.55;
-  white-space: pre-line;
-  text-align: center;
+  line-height: 1.35;
+}
+
+.confirm-rule-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 6px 8px;
+}
+
+.confirm-rule-ring {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.confirm-rule-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.confirm-rule-heading {
+  font-size: 0.71rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.confirm-rule-line {
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1.3;
 }
 
 .confirm-actions {
@@ -1742,13 +1856,17 @@ body {
     gap: 3px;
   }
 
+  .hud-best-label {
+    font-size: 9px;
+  }
+
   .hud-best-val {
     font-size: 0.72rem;
   }
 
   .mode-toggle-btn {
-    font-size: 0.64rem;
-    padding: 2px 6px;
+    font-size: 0.62rem;
+    padding: 2px 5px;
   }
 
   .heart-gauge {
@@ -1783,9 +1901,22 @@ body {
     height: 29px;
   }
 
+  .preview-reveal-wrap {
+    gap: 6px;
+  }
+
+  .reveal-ring-wrap {
+    width: 64px;
+    height: 64px;
+  }
+
   .compare-half {
-    height: 29px;
-    padding: 0 8px;
+    height: 28px;
+    padding: 0 6px;
+  }
+
+  .compare-code {
+    font-size: 0.64rem;
   }
 
   .round-score-num {
