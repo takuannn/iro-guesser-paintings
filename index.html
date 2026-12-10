@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Iro-Guesser -名画編-</title>
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
@@ -89,7 +89,8 @@
             </div>
             <div id="reveal-status-dungeon" class="reveal-dungeon-left hidden">
               <span id="dungeon-perfect-badge" class="badge-perfect hidden">PERFECT!</span>
-              <span id="dungeon-damage-badge" class="dungeon-damage-badge hidden">❤︎-0.5</span>
+              <span id="dungeon-heal-badge" class="dungeon-heal-badge hidden">❤︎ +0.5</span>
+              <span id="dungeon-damage-badge" class="dungeon-damage-badge hidden">❤︎ -0.5</span>
             </div>
           </div>
           <div class="compare-joined">
@@ -171,7 +172,7 @@
         <div id="dungeon-defeat-card" class="dungeon-defeat-card hidden">
           <div class="dungeon-defeat-head">
             <span class="dungeon-defeat-label">敗因となった作品</span>
-            <span id="dungeon-defeat-damage" class="dungeon-damage-badge">❤︎-1.0</span>
+            <span id="dungeon-defeat-damage" class="dungeon-damage-badge">❤︎ -1.0</span>
           </div>
           <div class="dungeon-defeat-body">
             <img id="dungeon-defeat-img" class="dungeon-defeat-img" alt="敗因作品" />
@@ -298,7 +299,8 @@
           <div id="history-detail-dungeon-wrap" class="reveal-dungeon-left hidden">
             <span id="history-detail-floor-tag" class="hud-chip">1F</span>
             <span id="history-detail-dungeon-perfect" class="badge-perfect hidden">PERFECT!</span>
-            <span id="history-detail-dungeon-damage" class="dungeon-damage-badge hidden">❤︎-0.5</span>
+            <span id="history-detail-dungeon-heal" class="dungeon-heal-badge hidden">❤︎ +0.5</span>
+            <span id="history-detail-dungeon-damage" class="dungeon-damage-badge hidden">❤︎ -0.5</span>
           </div>
         </div>
         <div class="compare-joined">
@@ -332,9 +334,9 @@
     </div>
   </div>
 
-  <script src="paintings.js?v=3"></script>
-  <script src="firebase-config.js?v=3"></script>
-  <script src="ranking.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="paintings.js?v=4"></script>
+  <script src="firebase-config.js?v=4"></script>
+  <script src="ranking.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

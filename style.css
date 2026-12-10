@@ -173,34 +173,34 @@ body {
 .heart-gauge {
   display: inline-flex;
   align-items: center;
-  gap: 1.5px;
+  gap: 2px;
   flex-shrink: 0;
 }
 
 .heart-svg {
   display: block;
-  width: 13px;
-  height: 12px;
+  width: 18px;
+  height: 17px;
   flex-shrink: 0;
 }
 
 .heart-gauge-lg {
-  gap: 4px;
+  gap: 5px;
   justify-content: center;
 }
 
 .heart-gauge-lg .heart-svg {
-  width: 21px;
-  height: 19px;
+  width: 28px;
+  height: 26px;
 }
 
 .heart-gauge-mini {
-  gap: 1px;
+  gap: 2px;
 }
 
 .heart-gauge-mini .heart-svg {
-  width: 11px;
-  height: 10px;
+  width: 15px;
+  height: 14px;
 }
 
 /* Play Section: Flex Column consuming full viewport height */
@@ -422,19 +422,30 @@ body {
   margin-left: 0;
 }
 
-.dungeon-damage-badge {
+.dungeon-damage-badge,
+.dungeon-heal-badge {
   display: inline-flex;
   align-items: center;
-  font-size: 0.78rem;
+  font-size: 0.94rem;
   font-weight: 900;
-  color: #dc2626;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  padding: 1px 8px;
+  line-height: 1.2;
+  padding: 2px 9px;
   border-radius: 999px;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.dungeon-damage-badge {
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.dungeon-heal-badge {
+  color: #059669;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
 }
 
 .compare-joined {
@@ -1322,7 +1333,7 @@ body {
 }
 
 .history-dungeon-status {
-  font-size: 0.68rem;
+  font-size: 0.76rem;
   font-weight: 800;
   text-align: right;
   white-space: nowrap;
@@ -1588,12 +1599,26 @@ body {
 
   .mode-tab {
     font-size: 0.64rem;
-    padding: 2px 6px;
+    padding: 2px 5px;
+  }
+
+  .heart-gauge {
+    gap: 1.5px;
   }
 
   .heart-svg {
-    width: 11px;
-    height: 10px;
+    width: 16px;
+    height: 15px;
+  }
+
+  .heart-gauge-lg .heart-svg {
+    width: 26px;
+    height: 24px;
+  }
+
+  .heart-gauge-mini .heart-svg {
+    width: 14px;
+    height: 13px;
   }
 
   .play-section {

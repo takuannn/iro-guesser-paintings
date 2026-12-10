@@ -17,6 +17,7 @@
   const DUNGEON_HISTORY_STORAGE_KEY = "iroguesser_paintings_dungeon_history_v1";
   const PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_dungeon_player_name";
   const LEGACY_PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_v2_player_name";
+  const PERFECT_HEAL_TEXT = "❤︎ +0.5";
   const PUBLIC_URL = "https://takuannn.github.io/iro-guesser-paintings/";
 
   const HEART_FULL_PATH =
@@ -68,6 +69,7 @@
   const badgePerfect = document.getElementById("badge-perfect");
   const revealStatusDungeon = document.getElementById("reveal-status-dungeon");
   const dungeonPerfectBadge = document.getElementById("dungeon-perfect-badge");
+  const dungeonHealBadge = document.getElementById("dungeon-heal-badge");
   const dungeonDamageBadge = document.getElementById("dungeon-damage-badge");
   const chipGuess = document.getElementById("chip-guess");
   const chipGuessVal = document.getElementById("chip-guess-val");
@@ -146,6 +148,7 @@
   const historyDetailDungeonWrap = document.getElementById("history-detail-dungeon-wrap");
   const historyDetailFloorTag = document.getElementById("history-detail-floor-tag");
   const historyDetailDungeonPerfect = document.getElementById("history-detail-dungeon-perfect");
+  const historyDetailDungeonHeal = document.getElementById("history-detail-dungeon-heal");
   const historyDetailDungeonDamage = document.getElementById("history-detail-dungeon-damage");
   const historyChipGuess = document.getElementById("history-chip-guess");
   const historyChipGuessVal = document.getElementById("history-chip-guess-val");
@@ -234,7 +237,7 @@
   function formatDamageText(stepDiff) {
     const diff = Math.max(0, Math.round(Number(stepDiff) || 0));
     if (diff <= 0) return "";
-    return `❤︎-${(diff / 2).toFixed(1)}`;
+    return `❤︎ -${(diff / 2).toFixed(1)}`;
   }
 
   function encodeDungeonScore(clearedFloors, hp, allClear) {
@@ -871,10 +874,12 @@
     let damageText = "";
 
     if (state.mode === "dungeon") {
-      state.hp = Math.max(0, state.hp - stepDiff);
       if (stepDiff === 0) {
         state.perfectCount += 1;
+        // パーフェクト時は ❤︎ +0.5（半個分）回復。ただし最大5個（内部値10）まで
+        state.hp = Math.min(state.maxHp, state.hp + 1);
       } else {
+        state.hp = Math.max(0, state.hp - stepDiff);
         damageText = formatDamageText(stepDiff);
       }
       updateHeader();
@@ -915,9 +920,12 @@
       revealStatusDungeon.classList.remove("hidden");
       if (stepDiff === 0) {
         dungeonPerfectBadge.classList.remove("hidden");
+        dungeonHealBadge.textContent = PERFECT_HEAL_TEXT;
+        dungeonHealBadge.classList.remove("hidden");
         dungeonDamageBadge.classList.add("hidden");
       } else {
         dungeonPerfectBadge.classList.add("hidden");
+        dungeonHealBadge.classList.add("hidden");
         dungeonDamageBadge.textContent = damageText;
         dungeonDamageBadge.classList.remove("hidden");
       }
@@ -1197,7 +1205,8 @@
         const d = record.defeatRound;
         dungeonDefeatCard.classList.remove("hidden");
         dungeonDefeatDamage.textContent =
-          d.damageText || formatDamageText(d.stepDiff);
+          formatDamageText(d.stepDiff) ||
+          String(d.damageText || "").replace(/^❤︎-/, "❤︎ -");
         dungeonDefeatImg.src = resolvePaintingThumbUrl(d);
         dungeonDefeatImg.alt = d.title;
         dungeonDefeatTitle.textContent = d.title;
@@ -1413,7 +1422,7 @@
       guessHex,
       targetHex,
       stepDiff,
-      damageText: rawRound.damageText || formatDamageText(stepDiff),
+      damageText: stepDiff > 0 ? formatDamageText(stepDiff) : "",
       score,
     };
   }
@@ -1497,9 +1506,12 @@
       historyDetailFloorTag.textContent = `${detail.floor || 1}F`;
       if (detail.stepDiff === 0) {
         historyDetailDungeonPerfect.classList.remove("hidden");
+        historyDetailDungeonHeal.textContent = PERFECT_HEAL_TEXT;
+        historyDetailDungeonHeal.classList.remove("hidden");
         historyDetailDungeonDamage.classList.add("hidden");
       } else {
         historyDetailDungeonPerfect.classList.add("hidden");
+        historyDetailDungeonHeal.classList.add("hidden");
         historyDetailDungeonDamage.textContent =
           detail.damageText || formatDamageText(detail.stepDiff);
         historyDetailDungeonDamage.classList.remove("hidden");
@@ -1589,7 +1601,7 @@
       const stEl = document.createElement("span");
       if (resolved.stepDiff === 0) {
         stEl.className = "history-dungeon-status is-perfect";
-        stEl.textContent = "PERFECT!";
+        stEl.textContent = `PERFECT! ${PERFECT_HEAL_TEXT}`;
       } else {
         stEl.className = "history-dungeon-status is-damage";
         stEl.textContent = resolved.damageText || formatDamageText(resolved.stepDiff);
