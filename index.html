@@ -4,38 +4,33 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Iro-Guesser -名画編-</title>
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
     <main id="app-card" class="app-card">
-      <!-- ヘッダー：大型タイトル ＋ 進捗/ライフ/BEST/モード切替 -->
+      <!-- ヘッダー：大型タイトル ＋ 常設アイコンボタン（履歴・世界ランク）＋ 進捗/ライフ/BEST/モード切替 -->
       <header class="top-header">
-        <h1 class="app-title">
-          Iro-Guesser <span class="app-title-sub">-名画編-</span>
-        </h1>
+        <div class="header-top-row">
+          <h1 class="app-title">
+            Iro-Guesser <span class="app-title-sub">-名画編-</span>
+          </h1>
+          <div class="header-icon-actions">
+            <button id="btn-open-history" type="button" class="header-icon-btn" title="履歴" aria-label="プレイ履歴を開く">🕒</button>
+            <button id="btn-open-ranking" type="button" class="header-icon-btn" title="世界ランク" aria-label="世界ランキングを開く">🏆</button>
+          </div>
+        </div>
         <div class="sub-bar">
           <div class="hud-left">
             <span id="hud-progress" class="hud-chip">Q1 / 3</span>
             <div id="hud-hearts" class="heart-gauge hidden" aria-label="ライフ"></div>
             <span id="hud-best" class="hud-chip hud-best">BEST ---</span>
           </div>
-          <div class="mode-switch" role="tablist" aria-label="モード切替">
-            <button
-              id="btn-mode-normal"
-              class="mode-tab is-active"
-              type="button"
-              role="tab"
-              aria-selected="true"
-            >通常</button>
-            <button
-              id="btn-mode-dungeon"
-              class="mode-tab"
-              type="button"
-              role="tab"
-              aria-selected="false"
-            >🏰ダンジョン</button>
-          </div>
+          <button
+            id="btn-mode-toggle"
+            class="mode-toggle-btn is-to-dungeon"
+            type="button"
+          >🏰 ダンジョン</button>
         </div>
       </header>
 
@@ -67,8 +62,8 @@
             <div id="stage-loading" class="stage-loading hidden">名画を読み込み中...</div>
           </div>
 
-          <div class="painting-caption-row">
-            <span id="artwork-title" class="artwork-title">---</span>
+          <div id="painting-caption-row" class="painting-caption-row is-centered">
+            <span id="artwork-title" class="artwork-title hidden"></span>
             <span id="stage-hint" class="guess-hint">ルーペの中心の色を当てよう</span>
           </div>
         </div>
@@ -109,10 +104,10 @@
         <div id="palette-grid" class="palette-grid" role="radiogroup" aria-label="16色パレット"></div>
 
         <!-- 決定 / 次へボタン -->
-        <button id="btn-action" type="button" class="btn-primary" disabled>色を選択してください</button>
+        <button id="btn-action" type="button" class="btn-primary" disabled>決定</button>
       </section>
 
-      <!-- 通常モード 最終リザルト画面（世界ランク要素なし） -->
+      <!-- 通常モード 最終リザルト画面（3ボタン構成に整理） -->
       <section id="screen-final" class="final-section hidden">
         <div class="final-summary-card">
           <div class="final-meta-row">
@@ -134,26 +129,18 @@
 
         <div id="final-list" class="final-list"></div>
 
-        <button id="btn-start-dungeon-cta" type="button" class="btn-dungeon-cta">
-          🏰 ダンジョンモードに挑戦（全50階層）
-        </button>
+        <button id="btn-play-again" type="button" class="btn-primary">もう一度</button>
 
-        <div class="final-nav-actions">
-          <button id="btn-open-history" type="button" class="btn-secondary-nav">🕒 履歴</button>
-          <button id="btn-play-again" type="button" class="btn-primary">もう一度（3問）</button>
-        </div>
-
-        <div class="share-actions">
+        <div class="final-sub-actions">
+          <button id="btn-start-dungeon-cta" type="button" class="btn-dungeon-cta">🏰 ダンジョンへ</button>
           <a
             id="btn-share-x"
             class="btn-share-x"
             href="#"
             target="_blank"
             rel="noopener noreferrer"
-          >Xで結果をシェア</a>
-          <button id="btn-copy-result" type="button" class="btn-copy">結果をコピー</button>
+          >Xでシェア</a>
         </div>
-        <p id="copy-feedback" class="copy-feedback hidden">コピーしました！</p>
       </section>
 
       <!-- ダンジョンモード 最終リザルト画面 -->
@@ -219,27 +206,17 @@
           </div>
         </div>
 
-        <div class="final-nav-actions">
-          <button id="btn-dungeon-open-history" type="button" class="btn-secondary-nav">🕒 履歴</button>
-          <button id="btn-open-ranking" type="button" class="btn-secondary-nav">🏆 世界ランク</button>
-        </div>
+        <button id="btn-dungeon-retry" type="button" class="btn-primary">もう一度</button>
 
-        <div class="final-nav-actions">
-          <button id="btn-back-normal" type="button" class="btn-secondary-nav">通常モードへ戻る</button>
-          <button id="btn-dungeon-retry" type="button" class="btn-primary">もう一度</button>
-        </div>
+        <a
+          id="btn-dungeon-share-x"
+          class="btn-share-x"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Xでシェア</a>
 
-        <div class="share-actions">
-          <a
-            id="btn-dungeon-share-x"
-            class="btn-share-x"
-            href="#"
-            target="_blank"
-            rel="noopener noreferrer"
-          >Xで結果をシェア</a>
-          <button id="btn-dungeon-copy-result" type="button" class="btn-copy">結果をコピー</button>
-        </div>
-        <p id="dungeon-copy-feedback" class="copy-feedback hidden">コピーしました！</p>
+        <button id="btn-back-normal" type="button" class="btn-text-link">通常モードへ</button>
       </section>
     </main>
   </div>
@@ -334,9 +311,23 @@
     </div>
   </div>
 
-  <script src="paintings.js?v=4"></script>
-  <script src="firebase-config.js?v=4"></script>
-  <script src="ranking.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <!-- モーダル: モード切替確認 -->
+  <div id="modal-mode-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mode-confirm-title">
+    <div class="modal-card confirm-card">
+      <div class="modal-head">
+        <h2 id="mode-confirm-title" class="modal-title">モード切替の確認</h2>
+      </div>
+      <p id="mode-confirm-message" class="confirm-message"></p>
+      <div class="confirm-actions">
+        <button id="btn-mode-cancel" type="button" class="btn-secondary-nav">キャンセル</button>
+        <button id="btn-mode-confirm" type="button" class="btn-primary">切り替える</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="paintings.js?v=5"></script>
+  <script src="firebase-config.js?v=5"></script>
+  <script src="ranking.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

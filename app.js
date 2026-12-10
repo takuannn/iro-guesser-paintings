@@ -47,8 +47,9 @@
   const hudProgress = document.getElementById("hud-progress");
   const hudHearts = document.getElementById("hud-hearts");
   const hudBest = document.getElementById("hud-best");
-  const btnModeNormal = document.getElementById("btn-mode-normal");
-  const btnModeDungeon = document.getElementById("btn-mode-dungeon");
+  const btnModeToggle = document.getElementById("btn-mode-toggle");
+  const btnOpenHistory = document.getElementById("btn-open-history");
+  const btnOpenRanking = document.getElementById("btn-open-ranking");
 
   const screenPlay = document.getElementById("screen-play");
   const screenFinal = document.getElementById("screen-final");
@@ -58,6 +59,7 @@
   const paintingImg = document.getElementById("painting-img");
   const stageLoading = document.getElementById("stage-loading");
   const loupeMarker = document.getElementById("loupe-marker");
+  const paintingCaptionRow = document.getElementById("painting-caption-row");
   const artworkTitle = document.getElementById("artwork-title");
   const stageHint = document.getElementById("stage-hint");
 
@@ -86,11 +88,8 @@
   const finalRankTitle = document.getElementById("final-rank-title");
   const finalList = document.getElementById("final-list");
   const btnStartDungeonCta = document.getElementById("btn-start-dungeon-cta");
-  const btnOpenHistory = document.getElementById("btn-open-history");
   const btnPlayAgain = document.getElementById("btn-play-again");
   const btnShareX = document.getElementById("btn-share-x");
-  const btnCopyResult = document.getElementById("btn-copy-result");
-  const copyFeedback = document.getElementById("copy-feedback");
 
   // ダンジョンリザルトDOM
   const dungeonBadgeNewRecord = document.getElementById("dungeon-badge-new-record");
@@ -117,13 +116,15 @@
   const btnSubmitRanking = document.getElementById("btn-submit-ranking");
   const rankingSubmitStatus = document.getElementById("ranking-submit-status");
 
-  const btnDungeonOpenHistory = document.getElementById("btn-dungeon-open-history");
-  const btnOpenRanking = document.getElementById("btn-open-ranking");
   const btnBackNormal = document.getElementById("btn-back-normal");
   const btnDungeonRetry = document.getElementById("btn-dungeon-retry");
   const btnDungeonShareX = document.getElementById("btn-dungeon-share-x");
-  const btnDungeonCopyResult = document.getElementById("btn-dungeon-copy-result");
-  const dungeonCopyFeedback = document.getElementById("dungeon-copy-feedback");
+
+  // モード切替確認モーダルDOM
+  const modalModeConfirm = document.getElementById("modal-mode-confirm");
+  const modeConfirmMessage = document.getElementById("mode-confirm-message");
+  const btnModeCancel = document.getElementById("btn-mode-cancel");
+  const btnModeConfirm = document.getElementById("btn-mode-confirm");
 
   // 履歴＆ランキングモーダルDOM
   const modalHistory = document.getElementById("modal-history");
@@ -162,8 +163,6 @@
   const rankingModeNote = document.getElementById("ranking-mode-note");
   const rankingList = document.getElementById("ranking-list");
 
-  let copyTimer = null;
-  let dungeonCopyTimer = null;
   let countdownTimer = null;
 
   const state = {
@@ -189,6 +188,7 @@
     historyTab: "normal",
     selectedDungeonRun: null,
     detailSource: "normal_list", // "normal_list" | "dungeon_floors"
+    pendingModeSwitch: null,
   };
 
   // --- ハート描画ユーティリティ（数値テキスト一切なし） ---
@@ -598,16 +598,21 @@
   }
 
   // --- UI同期 ---
-  function syncModeTabs() {
+  function syncModeToggleButton() {
     const isDungeon = state.mode === "dungeon";
-    btnModeNormal.classList.toggle("is-active", !isDungeon);
-    btnModeNormal.setAttribute("aria-selected", String(!isDungeon));
-    btnModeDungeon.classList.toggle("is-active", isDungeon);
-    btnModeDungeon.setAttribute("aria-selected", String(isDungeon));
+    if (isDungeon) {
+      btnModeToggle.textContent = "🎨 通常モード";
+      btnModeToggle.className = "mode-toggle-btn is-to-normal";
+      btnModeToggle.setAttribute("aria-label", "通常モードへ切り替える");
+    } else {
+      btnModeToggle.textContent = "🏰 ダンジョン";
+      btnModeToggle.className = "mode-toggle-btn is-to-dungeon";
+      btnModeToggle.setAttribute("aria-label", "ダンジョンモードへ切り替える");
+    }
   }
 
   function updateHeader() {
-    syncModeTabs();
+    syncModeToggleButton();
 
     if (state.mode === "dungeon") {
       const floorNum =
@@ -683,7 +688,7 @@
     state.selectedPaletteIndex = idx;
     syncPaletteHighlight();
     previewBar.style.backgroundColor = item.hex;
-    btnAction.textContent = "この色で決定";
+    btnAction.textContent = "決定";
     btnAction.disabled = false;
   }
 
@@ -702,6 +707,9 @@
     previewGuess.classList.remove("hidden");
     previewBar.style.backgroundColor = "#e2e8f0";
 
+    artworkTitle.textContent = "";
+    artworkTitle.classList.add("hidden");
+    paintingCaptionRow.classList.add("is-centered");
     stageHint.className = "guess-hint";
     stageHint.textContent = "ルーペの中心の色を当てよう";
 
@@ -710,7 +718,7 @@
     paletteGrid.innerHTML = "";
     paletteGrid.classList.remove("is-revealed");
 
-    btnAction.textContent = "色を選択してください";
+    btnAction.textContent = "決定";
     btnAction.disabled = true;
   }
 
@@ -767,7 +775,6 @@
     while (true) {
       if (token !== state.loadToken) return;
       const painting = state.deck[state.roundIndex];
-      artworkTitle.textContent = painting.title;
 
       try {
         const loadedImg = await loadPaintingImage(painting);
@@ -908,7 +915,9 @@
     screenPlay.classList.remove("is-guessing");
     screenPlay.classList.add("is-revealed");
 
+    paintingCaptionRow.classList.remove("is-centered");
     artworkTitle.textContent = painting.title;
+    artworkTitle.classList.remove("hidden");
     stageHint.className = "reveal-tag";
     stageHint.textContent = painting.artist;
 
@@ -968,13 +977,13 @@
 
     if (state.mode === "dungeon") {
       if (state.hp <= 0 || state.roundIndex + 1 >= DUNGEON_FLOORS) {
-        btnAction.textContent = "結果を見る";
+        btnAction.textContent = "最終結果";
       } else {
-        btnAction.textContent = "次の階層へ →";
+        btnAction.textContent = "次へ";
       }
     } else {
       btnAction.textContent =
-        state.roundIndex + 1 < TOTAL_ROUNDS ? "次の問題へ →" : "最終結果を見る";
+        state.roundIndex + 1 < TOTAL_ROUNDS ? "次へ" : "最終結果";
     }
     btnAction.disabled = false;
   }
@@ -1071,7 +1080,6 @@
     screenPlay.classList.add("hidden");
     screenDungeonFinal.classList.add("hidden");
     screenFinal.classList.remove("hidden");
-    copyFeedback.classList.add("hidden");
 
     badgeNewRecord.classList.toggle("hidden", !isNewRecord);
     finalTotal.textContent = record.totalScore.toLocaleString();
@@ -1116,7 +1124,7 @@
     btnShareX.href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
       shareText
     )}`;
-    btnCopyResult.dataset.shareText = shareText;
+    btnShareX.dataset.shareText = shareText;
   }
 
   function finishGame() {
@@ -1185,7 +1193,6 @@
     screenPlay.classList.add("hidden");
     screenFinal.classList.add("hidden");
     screenDungeonFinal.classList.remove("hidden");
-    dungeonCopyFeedback.classList.add("hidden");
 
     dungeonBadgeNewRecord.classList.toggle("hidden", !isNewRecord);
 
@@ -1227,7 +1234,7 @@
     btnDungeonShareX.href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
       shareText
     )}`;
-    btnDungeonCopyResult.dataset.shareText = shareText;
+    btnDungeonShareX.dataset.shareText = shareText;
 
     hideAllFinalRankingWraps();
 
@@ -1906,40 +1913,38 @@
     }
   }
 
-  async function copyShareText(text, feedbackEl, isDungeon) {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        throw new Error("Clipboard API unavailable");
-      }
-    } catch (_err) {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-    }
-    feedbackEl.classList.remove("hidden");
-    if (isDungeon) {
-      if (dungeonCopyTimer) clearTimeout(dungeonCopyTimer);
-      dungeonCopyTimer = setTimeout(() => {
-        feedbackEl.classList.add("hidden");
-      }, 2200);
-    } else {
-      if (copyTimer) clearTimeout(copyTimer);
-      copyTimer = setTimeout(() => {
-        feedbackEl.classList.add("hidden");
-      }, 2200);
-    }
+  function openModeConfirmModal(targetMode) {
+    const target = targetMode === "dungeon" ? "dungeon" : "normal";
+    state.pendingModeSwitch = target;
+    modeConfirmMessage.textContent =
+      target === "dungeon"
+        ? "ダンジョンモード（全50階層）に切り替えますか？\n現在のプレイ状況はリセットされます。"
+        : "通常モード（3問）に切り替えますか？\n現在のプレイ状況はリセットされます。";
+    modalModeConfirm.classList.remove("hidden");
+  }
+
+  function closeModeConfirmModal() {
+    modalModeConfirm.classList.add("hidden");
+    state.pendingModeSwitch = null;
   }
 
   // --- イベント登録 ---
-  btnModeNormal.addEventListener("click", () => switchMode("normal"));
-  btnModeDungeon.addEventListener("click", () => switchMode("dungeon"));
+  btnModeToggle.addEventListener("click", () => {
+    const target = state.mode === "dungeon" ? "normal" : "dungeon";
+    openModeConfirmModal(target);
+  });
+
+  btnModeCancel.addEventListener("click", closeModeConfirmModal);
+  btnModeConfirm.addEventListener("click", () => {
+    const target = state.pendingModeSwitch;
+    closeModeConfirmModal();
+    if (target) {
+      switchMode(target);
+    }
+  });
+  modalModeConfirm.addEventListener("click", (e) => {
+    if (e.target === modalModeConfirm) closeModeConfirmModal();
+  });
 
   btnAction.addEventListener("click", () => {
     if (state.phase === "guessing") {
@@ -1966,10 +1971,7 @@
   btnDungeonRetry.addEventListener("click", startNewDungeonGame);
   btnBackNormal.addEventListener("click", () => switchMode("normal"));
 
-  btnOpenHistory.addEventListener("click", () => openHistoryModal("normal"));
-  btnDungeonOpenHistory.addEventListener("click", () =>
-    openHistoryModal("dungeon")
-  );
+  btnOpenHistory.addEventListener("click", () => openHistoryModal());
   btnCloseHistory.addEventListener("click", closeHistoryModal);
 
   tabHistoryNormal.addEventListener("click", () => {
@@ -2041,18 +2043,6 @@
     }
   });
 
-  btnCopyResult.addEventListener("click", () => {
-    copyShareText(btnCopyResult.dataset.shareText || "", copyFeedback, false);
-  });
-
-  btnDungeonCopyResult.addEventListener("click", () => {
-    copyShareText(
-      btnDungeonCopyResult.dataset.shareText || "",
-      dungeonCopyFeedback,
-      true
-    );
-  });
-
   // テスト用ヘルパー公開
   Object.assign(window.IroGuesserPaintings, {
     MAX_ROUND_SCORE,
@@ -2088,6 +2078,8 @@
     openHistoryRoundDetail,
     showHistoryListView,
     openRankingModal,
+    openModeConfirmModal,
+    closeModeConfirmModal,
     fitCanvasSize,
     startRound,
     getCurrentState: () => state,

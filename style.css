@@ -70,7 +70,7 @@ body {
   overflow-y: auto;
 }
 
-/* Header: Prominent Title + Sub-bar (Progress & Best Score Only) */
+/* Header: Prominent Title + Header Icons + Sub-bar */
 .top-header {
   display: flex;
   flex-direction: column;
@@ -80,14 +80,21 @@ body {
   flex-shrink: 0;
 }
 
+.header-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .app-title {
   margin: 0;
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 900;
   letter-spacing: 0.02em;
   line-height: 1.15;
   color: var(--text-primary);
-  text-align: center;
+  text-align: left;
   white-space: nowrap;
 }
 
@@ -95,6 +102,41 @@ body {
   font-size: 0.82em;
   font-weight: 800;
   color: var(--accent);
+}
+
+.header-icon-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.header-icon-btn {
+  appearance: none;
+  font-family: inherit;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+}
+
+.header-icon-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.header-icon-btn:active {
+  transform: translateY(1px);
 }
 
 .sub-bar {
@@ -132,39 +174,41 @@ body {
   color: #ffffff;
 }
 
-.mode-switch {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 999px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.mode-tab {
+.mode-toggle-btn {
   appearance: none;
   font-family: inherit;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 0.67rem;
-  font-weight: 700;
-  padding: 2px 7px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 3px 8px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
   line-height: 1.3;
-  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  flex-shrink: 0;
+  transition: transform 0.08s ease, filter 0.14s ease, background-color 0.14s ease;
 }
 
-.mode-tab.is-active {
-  background: var(--accent);
-  color: #ffffff;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.28);
+.mode-toggle-btn.is-to-dungeon {
+  background: #1e293b;
+  border: 1px solid #1e293b;
+  color: #fbbf24;
 }
 
-.mode-tab:focus-visible {
+.mode-toggle-btn.is-to-normal {
+  background: var(--accent-soft);
+  border: 1px solid #bfdbfe;
+  color: var(--accent);
+}
+
+.mode-toggle-btn:hover {
+  filter: brightness(0.97);
+}
+
+.mode-toggle-btn:active {
+  transform: translateY(1px);
+}
+
+.mode-toggle-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -312,6 +356,14 @@ body {
   min-height: 19px;
   padding: 0 2px;
   flex-shrink: 0;
+}
+
+.painting-caption-row.is-centered {
+  justify-content: center;
+}
+
+.painting-caption-row.is-centered .guess-hint {
+  max-width: 100%;
 }
 
 .artwork-title {
@@ -764,25 +816,71 @@ body {
 }
 
 /* Normal Final Dungeon CTA & Dungeon Final Screen */
+.final-sub-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .btn-dungeon-cta {
   appearance: none;
   font-family: inherit;
   width: 100%;
-  height: 38px;
+  height: 36px;
   border-radius: 10px;
   border: 1px solid #1e293b;
   background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
   color: #fbbf24;
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   font-weight: 800;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
   transition: transform 0.08s ease, filter 0.14s ease;
+}
+
+.btn-text-link {
+  appearance: none;
+  font-family: inherit;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  align-self: center;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.btn-text-link:hover {
+  color: var(--text-primary);
+}
+
+.confirm-card {
+  max-width: 340px;
+  gap: 12px;
+}
+
+.confirm-message {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1.55;
+  white-space: pre-line;
+  text-align: center;
+}
+
+.confirm-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .btn-dungeon-cta:hover {
@@ -1576,7 +1674,13 @@ body {
   }
 
   .app-title {
-    font-size: 20px;
+    font-size: 19px;
+  }
+
+  .header-icon-btn {
+    width: 28px;
+    height: 26px;
+    font-size: 0.85rem;
   }
 
   .top-header {
@@ -1597,9 +1701,9 @@ body {
     padding: 2px 5px;
   }
 
-  .mode-tab {
+  .mode-toggle-btn {
     font-size: 0.64rem;
-    padding: 2px 5px;
+    padding: 2px 7px;
   }
 
   .heart-gauge {
@@ -1679,7 +1783,8 @@ body {
 
   .btn-share-x,
   .btn-copy,
-  .btn-secondary-nav {
+  .btn-secondary-nav,
+  .btn-dungeon-cta {
     height: 34px;
   }
 }
