@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Iro-Guesser -名画編-</title>
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body>
   <div class="app-shell">
@@ -160,18 +160,20 @@
         </div>
 
         <!-- リザルト操作エリア（2段構成：もう一度 ／ Xでシェア・🕒・🏆） -->
-        <button id="btn-play-again" type="button" class="btn-primary btn-final-main">もう一度</button>
+        <div class="final-actions-col">
+          <button id="btn-play-again" type="button" class="btn-primary btn-final-main">もう一度</button>
 
-        <div class="final-bottom-row">
-          <a
-            id="btn-share-x"
-            class="btn-share-x btn-final-share"
-            href="#"
-            target="_blank"
-            rel="noopener noreferrer"
-          >Xでシェア</a>
-          <button id="btn-open-history" type="button" class="btn-final-icon" aria-label="履歴" title="履歴">🕒</button>
-          <button id="btn-open-ranking" type="button" class="btn-final-icon" aria-label="世界ランク" title="世界ランク">🏆</button>
+          <div class="final-bottom-row">
+            <a
+              id="btn-share-x"
+              class="btn-share-x btn-final-share"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+            >Xでシェア</a>
+            <button id="btn-open-history" type="button" class="btn-final-icon" aria-label="履歴" title="履歴">🕒</button>
+            <button id="btn-open-ranking" type="button" class="btn-final-icon" aria-label="世界ランク" title="世界ランク">🏆</button>
+          </div>
         </div>
       </section>
     </main>
@@ -215,27 +217,25 @@
           </div>
         </div>
         <div class="preview-reveal-wrap">
-          <div class="reveal-info-col">
-            <div class="reveal-score-row">
-              <div id="history-detail-normal-wrap" class="reveal-score-left">
-                <div class="reveal-score-top">
-                  <span id="history-detail-score" class="round-score-num">0</span>
-                  <span class="round-score-unit">pt</span>
-                  <span id="history-detail-perfect" class="badge-perfect is-gold hidden">PERFECT!</span>
-                  <span id="history-detail-timeup" class="badge-timeup hidden">TIME UP</span>
-                </div>
+          <div class="reveal-score-row">
+            <div id="history-detail-normal-wrap" class="reveal-score-left">
+              <div class="reveal-score-top">
+                <span id="history-detail-score" class="round-score-num">0</span>
+                <span class="round-score-unit">pt</span>
+                <span id="history-detail-perfect" class="badge-perfect is-gold hidden">PERFECT!</span>
+                <span id="history-detail-timeup" class="badge-timeup hidden">TIME UP</span>
               </div>
-              <span id="history-detail-step-pill" class="score-pill"></span>
             </div>
-            <div class="compare-joined">
-              <div id="history-chip-guess" class="compare-half">
-                <span class="compare-role">あなたの色</span>
-                <span id="history-chip-guess-val" class="compare-code"></span>
-              </div>
-              <div id="history-chip-target" class="compare-half">
-                <span class="compare-role">正解の色</span>
-                <span id="history-chip-target-val" class="compare-code"></span>
-              </div>
+            <span id="history-detail-step-pill" class="score-pill"></span>
+          </div>
+          <div class="compare-joined">
+            <div id="history-chip-guess" class="compare-half">
+              <span class="compare-role">あなたの色</span>
+              <span id="history-chip-guess-val" class="compare-code"></span>
+            </div>
+            <div id="history-chip-target" class="compare-half">
+              <span class="compare-role">正解の色</span>
+              <span id="history-chip-target-val" class="compare-code"></span>
             </div>
           </div>
           <div id="history-ring-wrap" class="reveal-ring-wrap" aria-label="色相環比較"></div>
@@ -261,9 +261,9 @@
     </div>
   </div>
 
-  <script src="paintings.js?v=11"></script>
-  <script src="firebase-config.js?v=11"></script>
-  <script src="ranking.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="paintings.js?v=12"></script>
+  <script src="firebase-config.js?v=12"></script>
+  <script src="ranking.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
