@@ -12,6 +12,8 @@
   --accent-soft: #eff6ff;
   --perfect: #059669;
   --perfect-soft: #ecfdf5;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
   --gold: #b45309;
   --gold-soft: #fffbeb;
   --shadow-card: 0 10px 30px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
@@ -1860,6 +1862,107 @@ body {
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--text-muted);
+}
+
+/* 30s Countdown Timer, Ruby & Timeup Styles */
+.timer-wrap {
+  width: min(260px, 90%);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.timer-bar-track {
+  flex: 1;
+  height: 5px;
+  background: #cbd5e1;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.timer-bar-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: background-color 0.2s ease;
+}
+
+.timer-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  min-width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-wrap.is-warning .timer-bar-fill {
+  background: #ef4444;
+}
+
+.timer-wrap.is-warning .timer-text {
+  color: var(--danger);
+}
+
+.badge-timeup {
+  margin-left: 4px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border: 1px solid #fecaca;
+  padding: 1px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+
+.final-mini-unselected {
+  background: repeating-linear-gradient(
+    -45deg,
+    #f1f5f9,
+    #f1f5f9 3px,
+    #cbd5e1 3px,
+    #cbd5e1 6px
+  );
+}
+
+.final-clear-time {
+  margin-left: auto;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+ruby {
+  ruby-align: center;
+}
+
+rt {
+  font-size: 0.54em;
+  font-weight: 700;
+  color: var(--text-secondary);
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+}
+
+.artwork-title,
+.final-artwork-name,
+.history-artwork-name {
+  line-height: 1.5;
+}
+
+.artwork-title rt {
+  font-size: 8px;
+}
+
+.final-artwork-name rt,
+.history-artwork-name rt {
+  font-size: 7px;
 }
 
 /* Mobile Compact Fit (375x667 / 375x700 1-screen expanded stage) */

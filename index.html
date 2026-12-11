@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Iro-Guesser -名画編-</title>
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
   <div class="app-shell">
@@ -59,6 +59,12 @@
             <span id="artwork-title" class="artwork-title hidden"></span>
             <span id="stage-hint" class="guess-hint">ルーペの中心の色を当てよう</span>
           </div>
+          <div id="timer-wrap" class="timer-wrap" aria-label="残り時間">
+            <div class="timer-bar-track">
+              <div id="timer-bar-fill" class="timer-bar-fill" style="width: 100%"></div>
+            </div>
+            <span id="timer-text" class="timer-text">30.0s</span>
+          </div>
         </div>
 
         <!-- 選択色プレビュー / 答え合わせ密着比較 -->
@@ -76,10 +82,7 @@
                   <span id="round-score-num" class="round-score-num">0</span>
                   <span class="round-score-unit">pt</span>
                   <span id="badge-perfect" class="badge-perfect is-gold hidden">PERFECT!</span>
-                </div>
-                <div id="reveal-breakdown-pills" class="reveal-breakdown-pills">
-                  <span id="pill-base-score" class="score-pill score-pill-base">色一致 0</span>
-                  <span id="pill-speed-bonus" class="score-pill score-pill-speed">0.0秒</span>
+                  <span id="badge-timeup" class="badge-timeup hidden">TIME UP</span>
                 </div>
               </div>
             </div>
@@ -94,7 +97,6 @@
               </div>
             </div>
           </div>
-          <div id="reveal-ring-wrap" class="reveal-ring-wrap" aria-label="16色採点リング"></div>
         </div>
 
         <!-- 色相均等16分割ランダムパレット（4×4） -->
@@ -114,6 +116,7 @@
           <div class="final-score-line">
             <span id="final-total" class="final-total">0</span>
             <span class="final-max">/ 15,000 pt</span>
+            <span id="final-clear-time" class="final-clear-time"></span>
           </div>
           <div class="final-bar-track">
             <div id="final-bar-fill" class="final-bar-fill" style="width: 0%"></div>
@@ -215,10 +218,7 @@
               <span id="history-detail-score" class="round-score-num">0</span>
               <span class="round-score-unit">pt</span>
               <span id="history-detail-perfect" class="badge-perfect is-gold hidden">PERFECT!</span>
-            </div>
-            <div id="history-detail-breakdown" class="reveal-breakdown-pills">
-              <span id="history-pill-base-score" class="score-pill score-pill-base">色一致 0</span>
-              <span id="history-pill-speed-bonus" class="score-pill score-pill-speed">0.0秒</span>
+              <span id="history-detail-timeup" class="badge-timeup hidden">TIME UP</span>
             </div>
           </div>
         </div>
@@ -253,9 +253,9 @@
     </div>
   </div>
 
-  <script src="paintings.js?v=9"></script>
-  <script src="firebase-config.js?v=9"></script>
-  <script src="ranking.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="paintings.js?v=10"></script>
+  <script src="firebase-config.js?v=10"></script>
+  <script src="ranking.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

@@ -4,8 +4,12 @@ service cloud.firestore {
     match /{col}/{weekId} {
       allow read: if col in [
         'weekly_rankings',
+        'weekly_rankings_flags_v2',
         'weekly_rankings_paintings_normal',
-        'weekly_rankings_paintings_dungeon'
+        'weekly_rankings_paintings_dungeon',
+        'weekly_rankings_paintings_v2',
+        'weekly_rankings_colors',
+        'weekly_rankings_colors_v2'
       ];
       allow create: if
         weekId.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
@@ -21,9 +25,15 @@ service cloud.firestore {
         request.resource.data.entries[0].name.size() <= 20 &&
         request.resource.data.entries[0].score is int &&
         (
-          (col in ['weekly_rankings', 'weekly_rankings_paintings_normal'] &&
+          (col in ['weekly_rankings', 'weekly_rankings_paintings_normal', 'weekly_rankings_colors'] &&
             request.resource.data.entries[0].score >= 13000 &&
             request.resource.data.entries[0].score <= 15000) ||
+          (col in ['weekly_rankings_flags_v2', 'weekly_rankings_paintings_v2', 'weekly_rankings_colors_v2'] &&
+            request.resource.data.entries[0].score >= 13000 &&
+            request.resource.data.entries[0].score <= 15000 &&
+            request.resource.data.entries[0].clearTime is int &&
+            request.resource.data.entries[0].clearTime >= 0 &&
+            request.resource.data.entries[0].clearTime <= 90) ||
           (col == 'weekly_rankings_paintings_dungeon' &&
             request.resource.data.entries[0].score >= 1000 &&
             request.resource.data.entries[0].score <= 5100)
@@ -42,10 +52,17 @@ service cloud.firestore {
         request.resource.data.entries[0].name.size() <= 20 &&
         request.resource.data.entries[0].score is int &&
         (
-          (col in ['weekly_rankings', 'weekly_rankings_paintings_normal'] &&
+          (col in ['weekly_rankings', 'weekly_rankings_paintings_normal', 'weekly_rankings_colors'] &&
             !(resource.data.entries.size() >= 10 && resource.data.entries[9].score >= 15000) &&
             request.resource.data.entries[0].score >= 13000 &&
             request.resource.data.entries[0].score <= 15000) ||
+          (col in ['weekly_rankings_flags_v2', 'weekly_rankings_paintings_v2', 'weekly_rankings_colors_v2'] &&
+            !(resource.data.entries.size() >= 10 && resource.data.entries[9].score >= 15000 && resource.data.entries[9].clearTime <= 1) &&
+            request.resource.data.entries[0].score >= 13000 &&
+            request.resource.data.entries[0].score <= 15000 &&
+            request.resource.data.entries[0].clearTime is int &&
+            request.resource.data.entries[0].clearTime >= 0 &&
+            request.resource.data.entries[0].clearTime <= 90) ||
           (col == 'weekly_rankings_paintings_dungeon' &&
             !(resource.data.entries.size() >= 10 && resource.data.entries[9].score >= 5100) &&
             request.resource.data.entries[0].score >= 1000 &&

@@ -5,35 +5,40 @@
   const ENABLE_DUNGEON_MODE = false;
 
   const TOTAL_ROUNDS = 3;
+  const TIME_LIMIT_SEC = 30.0;
   const MAX_ROUND_SCORE = 5000;
   const MAX_TOTAL_SCORE = TOTAL_ROUNDS * MAX_ROUND_SCORE;
-  const NORMAL_BASE_MAX = 4500;
-  const NORMAL_SPEED_MAX = 500;
-  const NORMAL_SPEED_GRACE_SEC = 2.0;
-  const NORMAL_SPEED_ZERO_SEC = 12.0;
   const NORMAL_RANK_QUALIFY_SCORE = 13000;
   const MAX_HISTORY_ITEMS = 10;
-  const RECENT_PAINTINGS_MAX = 15;
+  const RECENT_MAX_BY_DIFF = {
+    beginner: 6,
+    intermediate: 8,
+    advanced: 6,
+  };
   const SAMPLE_MAX_W = 600;
   const SAMPLE_MAX_H = 450;
 
-  const HISTORY_STORAGE_KEY = "iroguesser_paintings_normal_v3_history";
-  const RECENT_PAINTINGS_STORAGE_KEY = "iroguesser_paintings_normal_v3_recent_ids";
+  const HISTORY_STORAGE_KEY = "iroguesser_paintings_v2_history";
+  const RECENT_PAINTINGS_STORAGE_KEY = "iroguesser_paintings_v2_recent_diff";
   const PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_player_name";
   const LEGACY_PLAYER_NAME_STORAGE_KEY = "iroguesser_paintings_v2_player_name";
   const PUBLIC_URL = "https://takuannn.github.io/iro-guesser-paintings/";
 
   const {
     PAINTINGS,
+    DIFFICULTY_ORDER,
     loadPaintingImage,
     rgbToOklab,
-    generateHue16Palette,
+    oklabDeltaE,
     shuffleFisherYates,
     getUniquePaintingPool,
+    createPaintingGameSession,
+    getAverageRgb,
     findPaintingPin,
   } = window.IroGuesserPaintings;
 
   const Ranking = window.IroGuesserRanking;
+  const VALID_POOL = getUniquePaintingPool(PAINTINGS);
   const PAINTING_BY_ID = new Map(PAINTINGS.map((p) => [p.id, p]));
 
   // オフスクリーンサンプリング用Canvas（画面には描画せずゼロちらつきを維持）
@@ -57,19 +62,20 @@
   const paintingCaptionRow = document.getElementById("painting-caption-row");
   const artworkTitle = document.getElementById("artwork-title");
   const stageHint = document.getElementById("stage-hint");
+  const timerWrap = document.getElementById("timer-wrap");
+  const timerBarFill = document.getElementById("timer-bar-fill");
+  const timerText = document.getElementById("timer-text");
 
   const previewGuess = document.getElementById("preview-guess");
   const previewBar = document.getElementById("preview-bar");
   const previewReveal = document.getElementById("preview-reveal");
   const roundScoreNum = document.getElementById("round-score-num");
   const badgePerfect = document.getElementById("badge-perfect");
-  const pillBaseScore = document.getElementById("pill-base-score");
-  const pillSpeedBonus = document.getElementById("pill-speed-bonus");
+  const badgeTimeup = document.getElementById("badge-timeup");
   const chipGuess = document.getElementById("chip-guess");
   const chipGuessVal = document.getElementById("chip-guess-val");
   const chipTarget = document.getElementById("chip-target");
   const chipTargetVal = document.getElementById("chip-target-val");
-  const revealRingWrap = document.getElementById("reveal-ring-wrap");
 
   const paletteGrid = document.getElementById("palette-grid");
   const btnAction = document.getElementById("btn-action");
@@ -77,6 +83,7 @@
   // 最終リザルトDOM
   const badgeNewRecord = document.getElementById("badge-new-record");
   const finalTotal = document.getElementById("final-total");
+  const finalClearTime = document.getElementById("final-clear-time");
   const finalBarFill = document.getElementById("final-bar-fill");
   const finalRankTitle = document.getElementById("final-rank-title");
   const finalList = document.getElementById("final-list");
@@ -107,8 +114,7 @@
   const historyDetailArtist = document.getElementById("history-detail-artist");
   const historyDetailScore = document.getElementById("history-detail-score");
   const historyDetailPerfect = document.getElementById("history-detail-perfect");
-  const historyPillBaseScore = document.getElementById("history-pill-base-score");
-  const historyPillSpeedBonus = document.getElementById("history-pill-speed-bonus");
+  const historyDetailTimeup = document.getElementById("history-detail-timeup");
   const historyChipGuess = document.getElementById("history-chip-guess");
   const historyChipGuessVal = document.getElementById("history-chip-guess-val");
   const historyChipTarget = document.getElementById("history-chip-target");
@@ -126,110 +132,151 @@
   const state = {
     mode: "normal",
     phase: "loading", // "loading" | "guessing" | "revealed" | "final"
+    roundsPlan: [],
     deck: [],
-    shuffledPool: [],
-    nextFallbackIdx: TOTAL_ROUNDS,
     roundIndex: 0,
     totalScore: 0,
     history: [],
-    usedHues: [],
     paletteItems: [],
     selectedPaletteIndex: null,
     currentPaintingData: null,
     roundStartTime: 0,
+    timerRafId: null,
     loadToken: 0,
     latestRecord: null,
     normalRankingSubmittedThisRun: false,
     rankingFetchToken: 0,
   };
 
-  // --- 出題プール・Fisher-Yates抽選 ---
-  function loadRecentPaintingIds() {
+  // --- ルビ描画ヘルパー ---
+  function renderRuby(el, segmentsOrText, fallbackKana) {
+    if (!el) return;
+    el.innerHTML = "";
+    if (Array.isArray(segmentsOrText)) {
+      for (const seg of segmentsOrText) {
+        if (Array.isArray(seg) && seg.length >= 2) {
+          const ruby = document.createElement("ruby");
+          ruby.appendChild(document.createTextNode(String(seg[0])));
+          const rt = document.createElement("rt");
+          rt.textContent = String(seg[1]);
+          ruby.appendChild(rt);
+          el.appendChild(ruby);
+        } else {
+          el.appendChild(document.createTextNode(String(seg || "")));
+        }
+      }
+      return;
+    }
+    const text = String(segmentsOrText || "");
+    const kana = String(fallbackKana || "");
+    if (kana && /[一-龯々ヶ]/.test(text)) {
+      const ruby = document.createElement("ruby");
+      ruby.appendChild(document.createTextNode(text));
+      const rt = document.createElement("rt");
+      rt.textContent = kana;
+      ruby.appendChild(rt);
+      el.appendChild(ruby);
+      return;
+    }
+    el.textContent = text;
+  }
+
+  function renderPaintingTitleRuby(el, item) {
+    if (!el) return;
+    const p = item && item.id ? PAINTING_BY_ID.get(item.id) : null;
+    const ruby = (item && item.titleRuby) || (p && p.titleRuby);
+    const title = (item && item.title) || (p && p.title) || "---";
+    const kana = (item && item.titleKana) || (p && p.titleKana) || "";
+    if (Array.isArray(ruby)) {
+      renderRuby(el, ruby);
+    } else {
+      renderRuby(el, title, kana);
+    }
+  }
+
+  function renderPaintingArtistRuby(el, item) {
+    if (!el) return;
+    const p = item && item.id ? PAINTING_BY_ID.get(item.id) : null;
+    const ruby = (item && item.artistRuby) || (p && p.artistRuby);
+    const artist = (item && item.artist) || (p && p.artist) || "---";
+    const kana = (item && item.artistKana) || (p && p.artistKana) || "";
+    if (Array.isArray(ruby)) {
+      renderRuby(el, ruby);
+    } else {
+      renderRuby(el, artist, kana);
+    }
+  }
+
+  // --- 難易度別クールダウン ＆ 3問セッション生成 ---
+  function emptyRecentMap() {
+    return { beginner: [], intermediate: [], advanced: [] };
+  }
+
+  function loadRecentByDiff() {
+    const out = emptyRecentMap();
     try {
       const raw = window.localStorage.getItem(RECENT_PAINTINGS_STORAGE_KEY);
-      if (!raw) return [];
+      if (!raw) return out;
       const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      const seen = new Set();
-      const cleaned = [];
-      for (const item of parsed) {
-        const pid = String(item || "").trim();
-        if (pid && !seen.has(pid)) {
-          seen.add(pid);
-          cleaned.push(pid);
-          if (cleaned.length >= RECENT_PAINTINGS_MAX) break;
+      if (!parsed || typeof parsed !== "object") return out;
+      for (const diff of DIFFICULTY_ORDER) {
+        const arr = Array.isArray(parsed[diff]) ? parsed[diff] : [];
+        const maxLen = RECENT_MAX_BY_DIFF[diff] || 6;
+        const seen = new Set();
+        for (const item of arr) {
+          const pid = String(item || "").trim();
+          if (pid && !seen.has(pid)) {
+            seen.add(pid);
+            out[diff].push(pid);
+            if (out[diff].length >= maxLen) break;
+          }
         }
       }
-      return cleaned;
+      return out;
     } catch (_err) {
-      return [];
+      return emptyRecentMap();
     }
   }
 
-  function saveRecentPaintingIds(ids) {
+  function saveRecentByDiff(recentMap) {
+    const out = emptyRecentMap();
+    for (const diff of DIFFICULTY_ORDER) {
+      const arr = Array.isArray(recentMap && recentMap[diff]) ? recentMap[diff] : [];
+      const maxLen = RECENT_MAX_BY_DIFF[diff] || 6;
+      const seen = new Set();
+      for (const item of arr) {
+        const pid = String(item || "").trim();
+        if (pid && !seen.has(pid)) {
+          seen.add(pid);
+          out[diff].push(pid);
+          if (out[diff].length >= maxLen) break;
+        }
+      }
+    }
     try {
-      const seen = new Set();
-      const cleaned = [];
-      for (const item of Array.isArray(ids) ? ids : []) {
-        const pid = String(item || "").trim();
-        if (pid && !seen.has(pid)) {
-          seen.add(pid);
-          cleaned.push(pid);
-          if (cleaned.length >= RECENT_PAINTINGS_MAX) break;
-        }
-      }
-      window.localStorage.setItem(
-        RECENT_PAINTINGS_STORAGE_KEY,
-        JSON.stringify(cleaned)
-      );
-      return cleaned;
+      window.localStorage.setItem(RECENT_PAINTINGS_STORAGE_KEY, JSON.stringify(out));
     } catch (_err) {
-      return [];
+      // ignore storage errors
     }
+    return out;
   }
 
-  function recordRecentPaintingId(id) {
+  function recordRecentPaintingId(id, difficulty) {
     const pid = String(id || "").trim();
-    if (!pid) return [];
-    const current = loadRecentPaintingIds().filter((c) => c !== pid);
-    return saveRecentPaintingIds([pid, ...current]);
+    const diff = difficulty || (PAINTING_BY_ID.get(pid) && PAINTING_BY_ID.get(pid).difficulty);
+    if (!pid || !DIFFICULTY_ORDER.includes(diff)) return loadRecentByDiff();
+    const current = loadRecentByDiff();
+    current[diff] = [pid, ...current[diff].filter((c) => c !== pid)];
+    return saveRecentByDiff(current);
   }
 
-  function createRandomDeck(options = {}) {
-    const rng = typeof options.rng === "function" ? options.rng : Math.random;
-    const sourcePool = getUniquePaintingPool(options.pool || PAINTINGS);
-    const validIds = new Set(sourcePool.map((p) => p.id));
-    const rawRecent = Array.isArray(options.recentIds)
-      ? options.recentIds
-      : loadRecentPaintingIds();
-    const recent = [];
-    const recentSet = new Set();
-
-    for (const id of rawRecent) {
-      const pid = String(id || "").trim();
-      if (validIds.has(pid) && !recentSet.has(pid)) {
-        recentSet.add(pid);
-        recent.push(pid);
-        if (recent.length >= RECENT_PAINTINGS_MAX) break;
-      }
-    }
-
-    const fresh = shuffleFisherYates(
-      sourcePool.filter((p) => !recentSet.has(p.id)),
-      rng
-    );
-    const byId = new Map(sourcePool.map((p) => [p.id, p]));
-    const oldestFirstRecent = recent
-      .slice()
-      .reverse()
-      .map((pid) => byId.get(pid))
-      .filter(Boolean);
-
-    const ordered = [...fresh, ...oldestFirstRecent];
-    return {
-      deck: ordered.slice(0, TOTAL_ROUNDS),
-      shuffledPool: ordered,
-    };
+  function createGameSession(options = {}) {
+    const recentByDiff = options.recentByDiff || loadRecentByDiff();
+    return createPaintingGameSession({
+      rng: typeof options.rng === "function" ? options.rng : Math.random,
+      pool: Array.isArray(options.pool) ? options.pool : VALID_POOL,
+      recentByDiff,
+    });
   }
 
   // --- 直近10ゲーム履歴・ハイスコア永続化 ---
@@ -298,7 +345,7 @@
     }
   }
 
-  // --- 色計算・採点ユーティリティ ---
+  // --- 色計算・採点ユーティリティ（色評価のみ 5,000点満点） ---
   function rgbStr(rgb) {
     return `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
   }
@@ -352,93 +399,73 @@
     return L >= 0.68 ? "#0f172a" : "#ffffff";
   }
 
-  function calculateNormalRoundScore(hueIndex, elapsedSec = 0) {
-    const k = ((Math.round(Number(hueIndex) || 0) % 16) + 16) % 16;
-    const stepDiff = Math.min(k, 16 - k);
-    const baseScore = Math.max(500, NORMAL_BASE_MAX - stepDiff * 500);
-    const safeElapsed = Math.max(
-      0,
-      Math.round((Number(elapsedSec) || 0) * 10) / 10
+  function calculatePaintingRoundScore(targetRgb, chosenItem, elapsedSec = 0) {
+    const rawSec = Math.min(
+      TIME_LIMIT_SEC,
+      Math.max(0, Number(elapsedSec) || 0)
     );
-    let timeFactor = 0.0;
-    if (safeElapsed <= NORMAL_SPEED_GRACE_SEC) {
-      timeFactor = 1.0;
-    } else if (safeElapsed < NORMAL_SPEED_ZERO_SEC) {
-      timeFactor =
-        (NORMAL_SPEED_ZERO_SEC - safeElapsed) /
-        (NORMAL_SPEED_ZERO_SEC - NORMAL_SPEED_GRACE_SEC);
+    if (!chosenItem) {
+      return {
+        score: 0,
+        elapsedSec: TIME_LIMIT_SEC,
+        rawElapsedSec: TIME_LIMIT_SEC,
+        isExact: false,
+        isPerfect: false,
+        isUnselectedTimeout: true,
+        deltaE: 1,
+      };
     }
-    const speedBonus = Math.round(
-      NORMAL_SPEED_MAX * timeFactor * (baseScore / NORMAL_BASE_MAX)
-    );
-    const score = baseScore + speedBonus;
+
+    const isExact = Boolean(chosenItem.isAnswer);
+    const deltaE = isExact ? 0 : oklabDeltaE(targetRgb, chosenItem.rgb);
+    let score = MAX_ROUND_SCORE;
+    if (!isExact) {
+      const norm = Math.min(1, deltaE / 0.38);
+      score = Math.round(500 + 3900 * Math.pow(1 - norm, 1.25));
+    }
+
     return {
-      k,
-      stepDiff,
-      elapsedSec: safeElapsed,
-      baseScore,
-      timeFactor,
-      speedBonus,
       score,
-      isPerfect: score === MAX_ROUND_SCORE,
+      elapsedSec: rawSec,
+      rawElapsedSec: rawSec,
+      isExact,
+      isPerfect: isExact && score === MAX_ROUND_SCORE,
+      isUnselectedTimeout: false,
+      deltaE,
     };
-  }
-
-  function applyBreakdownPills(baseEl, speedEl, detail) {
-    if (!baseEl || !speedEl) return;
-    const baseScore = Math.round(Number(detail.baseScore) || 0);
-    const speedBonus = Math.max(0, Math.round(Number(detail.speedBonus) || 0));
-    const elapsedSec = Math.max(
-      0,
-      Math.round((Number(detail.elapsedSec) || 0) * 10) / 10
-    );
-    const isExact = detail.stepDiff === 0 || baseScore >= NORMAL_BASE_MAX;
-
-    baseEl.textContent = `色一致 ${baseScore.toLocaleString()}`;
-    baseEl.classList.toggle("is-exact", isExact);
-
-    if (speedBonus > 0) {
-      speedEl.textContent = `速答 +${speedBonus.toLocaleString()} · ${elapsedSec.toFixed(
-        1
-      )}秒`;
-      speedEl.classList.add("is-bonus");
-    } else {
-      speedEl.textContent = `${elapsedSec.toFixed(1)}秒`;
-      speedEl.classList.remove("is-bonus");
-    }
   }
 
   function getRankInfo(totalScore) {
     if (totalScore >= 14000) {
-      return { title: "伝説の名画マスター", next: null };
+      return { title: "伝説のIro-Master", next: null };
     }
     if (totalScore >= 13000) {
       return {
-        title: "特級美術鑑定士",
-        next: { title: "伝説の名画マスター", min: 14000 },
+        title: "特級Iro-Guesser",
+        next: { title: "伝説のIro-Master", min: 14000 },
       };
     }
     if (totalScore >= 11000) {
       return {
-        title: "屈指の名画コレクター",
-        next: { title: "特級美術鑑定士", min: 13000 },
+        title: "熟練の色探究者",
+        next: { title: "特級Iro-Guesser", min: 13000 },
       };
     }
     if (totalScore >= 9000) {
       return {
-        title: "エリート名画マニア",
-        next: { title: "屈指の名画コレクター", min: 11000 },
+        title: "エリート色戦士",
+        next: { title: "熟練の色探究者", min: 11000 },
       };
     }
     if (totalScore >= 7000) {
       return {
-        title: "見習い鑑定士",
-        next: { title: "エリート名画マニア", min: 9000 },
+        title: "駆け出し色マニア",
+        next: { title: "エリート色戦士", min: 9000 },
       };
     }
     return {
       title: "期待のルーキー",
-      next: { title: "見習い鑑定士", min: 7000 },
+      next: { title: "駆け出し色マニア", min: 7000 },
     };
   }
 
@@ -452,191 +479,44 @@
     };
   }
 
-  // --- 16色採点リングSVG描画 ---
-  function renderHue16Ring(
-    container,
-    paletteItems,
-    chosenK,
-    stepDiff,
-    options = {}
-  ) {
-    if (!container) return;
-    const SVG_NS = "http://www.w3.org/2000/svg";
-    const itemsByK = new Array(16).fill(null);
-    if (Array.isArray(paletteItems)) {
-      paletteItems.forEach((item) => {
-        if (item && typeof item.k === "number" && item.k >= 0 && item.k < 16) {
-          itemsByK[item.k] = item;
-        }
-      });
+  // --- 30秒カウントダウンタイマー ---
+  function stopRoundTimer() {
+    if (state.timerRafId !== null) {
+      cancelAnimationFrame(state.timerRafId);
+      state.timerRafId = null;
     }
+  }
 
-    const normChosenK = ((Math.round(Number(chosenK) || 0) % 16) + 16) % 16;
-    const normDiff = Math.min(normChosenK, 16 - normChosenK);
-    const diff =
-      typeof stepDiff === "number" && stepDiff >= 0
-        ? Math.min(8, Math.round(stepDiff))
-        : normDiff;
+  function renderTimerUi(remainingSec) {
+    if (!timerWrap || !timerBarFill || !timerText) return;
+    const safeRem = Math.max(0, Math.min(TIME_LIMIT_SEC, remainingSec));
+    const pct = Math.max(0, Math.min(100, (safeRem / TIME_LIMIT_SEC) * 100));
+    timerBarFill.style.width = `${pct}%`;
+    timerText.textContent = `${safeRem.toFixed(1)}s`;
+    timerWrap.classList.toggle("is-warning", safeRem <= 5.0);
+  }
 
-    const cx = 38;
-    const cy = 38;
-    const ringR = 29;
-    const arcR = 22.5;
-    const posOf = (k, r) => {
-      const angle = -Math.PI / 2 + k * (Math.PI / 8);
-      return {
-        x: cx + r * Math.cos(angle),
-        y: cy + r * Math.sin(angle),
-      };
+  function startRoundTimer() {
+    stopRoundTimer();
+    state.roundStartTime = performance.now();
+    renderTimerUi(TIME_LIMIT_SEC);
+
+    const tick = () => {
+      if (state.phase !== "guessing") return;
+      const elapsedSec = Math.max(
+        0,
+        (performance.now() - state.roundStartTime) / 1000
+      );
+      if (elapsedSec >= TIME_LIMIT_SEC) {
+        renderTimerUi(0);
+        submitCurrentGuess({ elapsedSec: TIME_LIMIT_SEC, timedOut: true });
+        return;
+      }
+      renderTimerUi(TIME_LIMIT_SEC - elapsedSec);
+      state.timerRafId = requestAnimationFrame(tick);
     };
 
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("class", "hue-ring-svg");
-    svg.setAttribute("viewBox", "0 0 76 76");
-    svg.setAttribute("aria-hidden", "true");
-    svg.dataset.stepDiff = String(diff);
-    svg.dataset.chosenK = String(normChosenK);
-
-    // ベースリング線
-    const track = document.createElementNS(SVG_NS, "circle");
-    track.setAttribute("cx", String(cx));
-    track.setAttribute("cy", String(cy));
-    track.setAttribute("r", String(ringR));
-    track.setAttribute("fill", "none");
-    track.setAttribute("stroke", "#e2e8f0");
-    track.setAttribute("stroke-width", "1");
-    svg.appendChild(track);
-
-    // 最短経路アーク（正解12時 → 選択位置）
-    if (diff > 0 && normChosenK !== 0) {
-      const startPt = posOf(0, arcR);
-      const endPt = posOf(normChosenK, arcR);
-      const sweepFlag = normChosenK <= 8 ? 1 : 0;
-      const arc = document.createElementNS(SVG_NS, "path");
-      arc.setAttribute(
-        "d",
-        `M ${startPt.x.toFixed(2)} ${startPt.y.toFixed(
-          2
-        )} A ${arcR} ${arcR} 0 0 ${sweepFlag} ${endPt.x.toFixed(
-          2
-        )} ${endPt.y.toFixed(2)}`
-      );
-      arc.setAttribute("fill", "none");
-      arc.setAttribute("stroke", "#1e293b");
-      arc.setAttribute("stroke-width", "2.2");
-      arc.setAttribute("stroke-linecap", "round");
-      arc.setAttribute("data-ring-arc", "1");
-      svg.appendChild(arc);
-    }
-
-    // 通常ドット（k=0と選択ドット以外）
-    for (let k = 0; k < 16; k += 1) {
-      if (k === 0 || (diff > 0 && k === normChosenK)) continue;
-      const item = itemsByK[k];
-      const pt = posOf(k, ringR);
-      const dot = document.createElementNS(SVG_NS, "circle");
-      dot.setAttribute("cx", pt.x.toFixed(2));
-      dot.setAttribute("cy", pt.y.toFixed(2));
-      dot.setAttribute("r", "3.7");
-      dot.setAttribute("fill", item ? item.hex : "#cbd5e1");
-      dot.setAttribute("stroke", "rgba(15, 23, 42, 0.28)");
-      dot.setAttribute("stroke-width", "0.7");
-      dot.setAttribute("data-ring-k", String(k));
-      svg.appendChild(dot);
-    }
-
-    // 選択色ドット強調（不正解時）
-    if (diff > 0 && normChosenK !== 0) {
-      const chosenItem = itemsByK[normChosenK];
-      const pt = posOf(normChosenK, ringR);
-      const halo = document.createElementNS(SVG_NS, "circle");
-      halo.setAttribute("cx", pt.x.toFixed(2));
-      halo.setAttribute("cy", pt.y.toFixed(2));
-      halo.setAttribute("r", "6.2");
-      halo.setAttribute("fill", "#ffffff");
-      svg.appendChild(halo);
-
-      const cDot = document.createElementNS(SVG_NS, "circle");
-      cDot.setAttribute("cx", pt.x.toFixed(2));
-      cDot.setAttribute("cy", pt.y.toFixed(2));
-      cDot.setAttribute("r", "4.9");
-      cDot.setAttribute("fill", chosenItem ? chosenItem.hex : "#64748b");
-      cDot.setAttribute("stroke", "#0f172a");
-      cDot.setAttribute("stroke-width", "1.5");
-      cDot.setAttribute("data-ring-k", String(normChosenK));
-      cDot.setAttribute("data-ring-chosen", "1");
-      svg.appendChild(cDot);
-    }
-
-    // 正解色ドット（12時位置固定・白＋ダークグレー枠＋チェックマーク）
-    {
-      const ansItem = itemsByK[0];
-      const pt = posOf(0, ringR);
-      const halo = document.createElementNS(SVG_NS, "circle");
-      halo.setAttribute("cx", pt.x.toFixed(2));
-      halo.setAttribute("cy", pt.y.toFixed(2));
-      halo.setAttribute("r", "6.9");
-      halo.setAttribute("fill", "#ffffff");
-      svg.appendChild(halo);
-
-      const ansDot = document.createElementNS(SVG_NS, "circle");
-      ansDot.setAttribute("cx", pt.x.toFixed(2));
-      ansDot.setAttribute("cy", pt.y.toFixed(2));
-      ansDot.setAttribute("r", "5.5");
-      ansDot.setAttribute("fill", ansItem ? ansItem.hex : "#ef4444");
-      ansDot.setAttribute("stroke", "#1E293B");
-      ansDot.setAttribute("stroke-width", "1.5");
-      ansDot.setAttribute("data-ring-k", "0");
-      ansDot.setAttribute("data-ring-answer", "1");
-      svg.appendChild(ansDot);
-
-      const checkColor =
-        ansItem && ansItem.rgb ? getContrastTextColor(ansItem.rgb) : "#ffffff";
-      const check = document.createElementNS(SVG_NS, "path");
-      check.setAttribute(
-        "d",
-        `M ${(pt.x - 2.3).toFixed(2)} ${(pt.y + 0.1).toFixed(2)} L ${(
-          pt.x - 0.6
-        ).toFixed(2)} ${(pt.y + 1.8).toFixed(2)} L ${(pt.x + 2.5).toFixed(
-          2
-        )} ${(pt.y - 1.7).toFixed(2)}`
-      );
-      check.setAttribute("fill", "none");
-      check.setAttribute("stroke", checkColor);
-      check.setAttribute("stroke-width", "1.4");
-      check.setAttribute("stroke-linecap", "round");
-      check.setAttribute("stroke-linejoin", "round");
-      svg.appendChild(check);
-    }
-
-    // 中央ラベル
-    const label = document.createElementNS(SVG_NS, "text");
-    label.setAttribute("x", String(cx));
-    label.setAttribute("y", String(cy));
-    label.setAttribute("text-anchor", "middle");
-    label.setAttribute("dominant-baseline", "central");
-    const customLabel =
-      typeof options.centerLabel === "string" ? options.centerLabel : null;
-    if (customLabel !== null) {
-      label.textContent = customLabel;
-      label.setAttribute("fill", "#0f172a");
-      label.setAttribute("font-size", "9.5");
-      label.setAttribute("font-weight", "800");
-    } else if (diff === 0) {
-      label.textContent = "±0";
-      label.setAttribute("fill", "#059669");
-      label.setAttribute("font-size", "12");
-      label.setAttribute("font-weight", "900");
-    } else {
-      label.textContent = `ズレ ${diff}`;
-      label.setAttribute("fill", "#0f172a");
-      label.setAttribute("font-size", "9.5");
-      label.setAttribute("font-weight", "800");
-    }
-    svg.appendChild(label);
-
-    container.innerHTML = "";
-    container.appendChild(svg);
+    state.timerRafId = requestAnimationFrame(tick);
   }
 
   // --- UI同期 ---
@@ -711,6 +591,8 @@
     previewReveal.classList.add("hidden");
     previewGuess.classList.remove("hidden");
     previewBar.style.backgroundColor = "#e2e8f0";
+    if (badgeTimeup) badgeTimeup.classList.add("hidden");
+    if (timerWrap) timerWrap.classList.remove("hidden");
 
     artworkTitle.textContent = "";
     artworkTitle.classList.add("hidden");
@@ -724,7 +606,7 @@
     state.roundStartTime = 0;
     paletteGrid.innerHTML = "";
     paletteGrid.classList.remove("is-revealed");
-    revealRingWrap.innerHTML = "";
+    renderTimerUi(TIME_LIMIT_SEC);
 
     btnAction.textContent = "色を選択してください";
     btnAction.disabled = true;
@@ -732,8 +614,8 @@
 
   function prefetchNext() {
     const nextIdx = state.roundIndex + 1;
-    if (nextIdx >= state.deck.length) return;
-    loadPaintingImage(state.deck[nextIdx]).catch(() => {});
+    if (nextIdx >= state.roundsPlan.length) return;
+    loadPaintingImage(state.roundsPlan[nextIdx].painting).catch(() => {});
   }
 
   function waitImageReady(imgEl, srcUrl) {
@@ -773,6 +655,7 @@
   }
 
   async function startRound() {
+    stopRoundTimer();
     const token = ++state.loadToken;
     state.phase = "loading";
     updateHeader();
@@ -780,131 +663,144 @@
     stageLoading.textContent = "名画を読み込み中...";
     stageLoading.classList.remove("hidden");
 
-    while (true) {
+    const roundPlan = state.roundsPlan[state.roundIndex];
+    if (!roundPlan || !roundPlan.painting) return;
+    const painting = roundPlan.painting;
+    const presetPin = roundPlan.presetPin;
+
+    try {
+      const loadedImg = await loadPaintingImage(painting);
       if (token !== state.loadToken) return;
-      const painting = state.deck[state.roundIndex];
 
-      try {
-        const loadedImg = await loadPaintingImage(painting);
-        if (token !== state.loadToken) return;
+      const natW = loadedImg.naturalWidth || 600;
+      const natH = loadedImg.naturalHeight || 450;
+      const { w, h } = fitCanvasSize(natW, natH, SAMPLE_MAX_W, SAMPLE_MAX_H);
+      sampleCanvas.width = w;
+      sampleCanvas.height = h;
+      sampleCtx.clearRect(0, 0, w, h);
+      sampleCtx.drawImage(loadedImg, 0, 0, w, h);
+      const colorImage = sampleCtx.getImageData(0, 0, w, h);
 
-        const natW = loadedImg.naturalWidth || 600;
-        const natH = loadedImg.naturalHeight || 450;
-        const { w, h } = fitCanvasSize(natW, natH, SAMPLE_MAX_W, SAMPLE_MAX_H);
-        sampleCanvas.width = w;
-        sampleCanvas.height = h;
-        sampleCtx.clearRect(0, 0, w, h);
-        sampleCtx.drawImage(loadedImg, 0, 0, w, h);
-        const colorImage = sampleCtx.getImageData(0, 0, w, h);
-
-        const excludedHues = state.usedHues.slice(0, state.roundIndex);
-        const pin = findPaintingPin(
-          colorImage,
-          w,
-          h,
-          painting,
-          Math.random,
-          excludedHues
-        );
-
-        if (!pin) {
-          throw new Error(`No valid chromatic pin found for ${painting.id}`);
-        }
-
-        const paletteItems = generateHue16Palette(pin.rgb, Math.random);
-        const ar = natW / natH;
-        paintingPinWrap.style.setProperty("--art-ar-num", String(ar));
-
-        // モノトーンかつopacity:0の状態で完全にデコード完了を待つ
-        await waitImageReady(paintingImg, loadedImg.src);
-        if (token !== state.loadToken) return;
-
-        state.usedHues[state.roundIndex] = pin.hue;
-        state.paletteItems = paletteItems;
-        state.currentPaintingData = {
-          painting,
-          pin,
-          ar,
+      let pin;
+      if (presetPin) {
+        const px = Math.min(w - 1, Math.max(0, Math.round(presetPin.x * w)));
+        const py = Math.min(h - 1, Math.max(0, Math.round(presetPin.y * h)));
+        const rgb = getAverageRgb(colorImage, w, h, px, py, 5);
+        pin = {
+          x: presetPin.x,
+          y: presetPin.y,
+          px,
+          py,
+          rgb,
+          hue: presetPin.hue,
         };
-
-        renderPaletteButtons();
-        loupeMarker.style.left = `${pin.x * 100}%`;
-        loupeMarker.style.top = `${pin.y * 100}%`;
-        stageLoading.classList.add("hidden");
-
-        // モノトーン状態で描画準備完了後に安全に可視化し、裏計測タイマー開始
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            if (token !== state.loadToken) return;
-            paintingImg.classList.add("is-ready");
-            loupeMarker.classList.remove("hidden");
-            recordRecentPaintingId(painting.id);
-            state.roundStartTime = performance.now();
-            state.phase = "guessing";
-            prefetchNext();
-          });
-        });
-        return;
-      } catch (_err) {
-        if (token !== state.loadToken) return;
-        if (state.nextFallbackIdx < state.shuffledPool.length) {
-          state.deck[state.roundIndex] =
-            state.shuffledPool[state.nextFallbackIdx++];
-        } else {
-          stageLoading.textContent =
-            "名画の読み込みに失敗しました。再読み込みしてください。";
-          return;
-        }
+      } else {
+        pin = findPaintingPin(colorImage, w, h, painting, Math.random, null);
       }
+
+      if (!pin) {
+        throw new Error(`No valid chromatic pin found for ${painting.id}`);
+      }
+
+      // ターゲット枠の色を実際に描画ピクセルから平均化した RGB と同期
+      const syncedPalette = roundPlan.paletteItems.map((item) =>
+        item.isAnswer
+          ? { ...item, rgb: { ...pin.rgb }, hex: rgbToHex(pin.rgb) }
+          : item
+      );
+      const ar = natW / natH;
+      paintingPinWrap.style.setProperty("--art-ar-num", String(ar));
+
+      // モノトーンかつopacity:0の状態で完全にデコード完了を待つ
+      await waitImageReady(paintingImg, loadedImg.src);
+      if (token !== state.loadToken) return;
+
+      state.paletteItems = syncedPalette;
+      state.currentPaintingData = {
+        painting,
+        pin,
+        ar,
+      };
+
+      renderPaletteButtons();
+      loupeMarker.style.left = `${pin.x * 100}%`;
+      loupeMarker.style.top = `${pin.y * 100}%`;
+      stageLoading.classList.add("hidden");
+
+      // モノトーン状態で描画準備完了後に安全に可視化し、30秒タイマー開始
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (token !== state.loadToken) return;
+          paintingImg.classList.add("is-ready");
+          loupeMarker.classList.remove("hidden");
+          recordRecentPaintingId(painting.id, painting.difficulty);
+          state.phase = "guessing";
+          startRoundTimer();
+          prefetchNext();
+        });
+      });
+    } catch (_err) {
+      if (token !== state.loadToken) return;
+      stageLoading.textContent =
+        "名画の読み込みに失敗しました。再読み込みしてください。";
     }
   }
 
   function submitCurrentGuess(options = {}) {
-    if (
-      state.phase !== "guessing" ||
-      !state.currentPaintingData ||
-      state.selectedPaletteIndex === null
-    ) {
+    if (state.phase !== "guessing" || !state.currentPaintingData) {
       return;
     }
 
+    const timedOut = Boolean(options.timedOut);
     const chosenIdx = state.selectedPaletteIndex;
-    const chosenItem = state.paletteItems[chosenIdx];
-    if (!chosenItem) return;
+    const chosenItem =
+      chosenIdx !== null && state.paletteItems[chosenIdx]
+        ? state.paletteItems[chosenIdx]
+        : null;
 
+    if (!chosenItem && !timedOut) {
+      return;
+    }
+
+    stopRoundTimer();
     state.phase = "revealed";
     const { painting, pin, ar } = state.currentPaintingData;
     const targetRgb = { ...pin.rgb };
-    const guessRgb = { ...chosenItem.rgb };
-    const rawElapsedSec =
-      typeof options.elapsedSec === "number" && Number.isFinite(options.elapsedSec)
-        ? Math.max(0, options.elapsedSec)
+    const guessRgb = chosenItem ? { ...chosenItem.rgb } : null;
+    const rawElapsedSec = timedOut
+      ? TIME_LIMIT_SEC
+      : typeof options.elapsedSec === "number" && Number.isFinite(options.elapsedSec)
+        ? Math.max(0, Math.min(TIME_LIMIT_SEC, options.elapsedSec))
         : state.roundStartTime > 0
-          ? Math.max(0, (performance.now() - state.roundStartTime) / 1000)
+          ? Math.max(0, Math.min(TIME_LIMIT_SEC, (performance.now() - state.roundStartTime) / 1000))
           : 0;
-    const normalCalc = calculateNormalRoundScore(chosenItem.k, rawElapsedSec);
-    const { stepDiff, baseScore, speedBonus, elapsedSec, score, isPerfect } =
-      normalCalc;
 
-    state.totalScore += score;
+    const calc = calculatePaintingRoundScore(targetRgb, chosenItem, rawElapsedSec);
+    state.totalScore += calc.score;
 
     state.history.push({
       id: painting.id,
       title: painting.title,
+      titleKana: painting.titleKana,
+      titleRuby: painting.titleRuby,
       artist: painting.artist,
+      artistKana: painting.artistKana,
+      artistRuby: painting.artistRuby,
+      difficulty: painting.difficulty,
       localUrl: painting.localUrl,
       remoteUrl: painting.remoteUrl,
       ar,
       pin: { x: pin.x, y: pin.y },
       guessRgb,
       targetRgb,
-      guessHex: rgbToHex(guessRgb),
+      guessHex: guessRgb ? rgbToHex(guessRgb) : null,
       targetHex: rgbToHex(targetRgb),
-      stepDiff,
-      baseScore,
-      speedBonus,
-      elapsedSec,
-      score,
+      elapsedSec: calc.elapsedSec,
+      rawElapsedSec: calc.rawElapsedSec,
+      isExact: calc.isExact,
+      isPerfect: calc.isPerfect,
+      isUnselectedTimeout: calc.isUnselectedTimeout,
+      score: calc.score,
     });
 
     screenPlay.classList.remove("is-guessing");
@@ -912,35 +808,42 @@
 
     paintingCaptionRow.classList.remove("is-centered");
     artworkTitle.innerHTML = "";
-    artworkTitle.appendChild(document.createTextNode(painting.title));
+    const titleSpan = document.createElement("span");
+    renderPaintingTitleRuby(titleSpan, painting);
+    artworkTitle.appendChild(titleSpan);
     const artistInline = document.createElement("span");
     artistInline.className = "artwork-artist-inline";
-    artistInline.textContent = `/ ${painting.artist}`;
+    artistInline.appendChild(document.createTextNode("/ "));
+    const artistNameSpan = document.createElement("span");
+    renderPaintingArtistRuby(artistNameSpan, painting);
+    artistInline.appendChild(artistNameSpan);
     artworkTitle.appendChild(artistInline);
     artworkTitle.classList.remove("hidden");
     stageHint.classList.add("hidden");
+    if (timerWrap) timerWrap.classList.add("hidden");
 
     previewGuess.classList.add("hidden");
     previewReveal.classList.remove("hidden");
 
-    roundScoreNum.textContent = score.toLocaleString();
-    badgePerfect.classList.toggle("hidden", !isPerfect);
-    applyBreakdownPills(pillBaseScore, pillSpeedBonus, {
-      baseScore,
-      speedBonus,
-      elapsedSec,
-      stepDiff,
-    });
+    roundScoreNum.textContent = calc.score.toLocaleString();
+    badgePerfect.classList.toggle("hidden", !calc.isPerfect);
+    if (badgeTimeup) {
+      badgeTimeup.classList.toggle("hidden", !calc.isUnselectedTimeout);
+    }
 
-    chipGuess.style.backgroundColor = rgbStr(guessRgb);
-    chipGuess.style.color = getContrastTextColor(guessRgb);
-    chipGuessVal.textContent = rgbToHex(guessRgb);
+    if (guessRgb) {
+      chipGuess.style.backgroundColor = rgbStr(guessRgb);
+      chipGuess.style.color = getContrastTextColor(guessRgb);
+      chipGuessVal.textContent = rgbToHex(guessRgb);
+    } else {
+      chipGuess.style.backgroundColor = "#e2e8f0";
+      chipGuess.style.color = "#475569";
+      chipGuessVal.textContent = "未選択";
+    }
 
     chipTarget.style.backgroundColor = rgbStr(targetRgb);
     chipTarget.style.color = getContrastTextColor(targetRgb);
     chipTargetVal.textContent = rgbToHex(targetRgb);
-
-    renderHue16Ring(revealRingWrap, state.paletteItems, chosenItem.k, stepDiff);
 
     // 16色パレット上に正解・選択ハイライトを表示してロック
     paletteGrid.classList.add("is-revealed");
@@ -949,7 +852,7 @@
       btn.disabled = true;
       btn.classList.remove("is-selected");
       btn.innerHTML = "";
-      if (item && item.k === 0) {
+      if (item && item.isAnswer) {
         btn.classList.add("is-answer");
         const check = document.createElement("span");
         check.className = "palette-badge-check";
@@ -976,7 +879,8 @@
     else if (score >= 4000) greens = 4;
     else if (score >= 3000) greens = 3;
     else if (score >= 2000) greens = 2;
-    else greens = 1;
+    else if (score > 0) greens = 1;
+    else greens = 0;
     return "🟩".repeat(greens) + "⬜".repeat(5 - greens);
   }
 
@@ -1051,7 +955,12 @@
     normalRankingLockedWrap.classList.remove("hidden");
   }
 
+  function formatClearTimeSec(val) {
+    return Math.min(90, Math.max(0, Math.ceil(Number(val) || 0)));
+  }
+
   async function renderFinalScreen(record, isNewRecord) {
+    stopRoundTimer();
     state.mode = "normal";
     state.phase = "final";
     state.latestRecord = record;
@@ -1062,8 +971,13 @@
     screenPlay.classList.add("hidden");
     screenFinal.classList.remove("hidden");
 
+    const clearTime = formatClearTimeSec(record.clearTime);
+
     badgeNewRecord.classList.toggle("hidden", !isNewRecord);
     finalTotal.textContent = record.totalScore.toLocaleString();
+    if (finalClearTime) {
+      finalClearTime.textContent = `タイム ${clearTime}s`;
+    }
     const pct = Math.min(100, (record.totalScore / MAX_TOTAL_SCORE) * 100);
     finalBarFill.style.width = `${pct}%`;
 
@@ -1082,13 +996,17 @@
       thumbImg.alt = item.title;
       const nameEl = document.createElement("span");
       nameEl.className = "final-artwork-name";
-      nameEl.textContent = item.title;
+      renderPaintingTitleRuby(nameEl, item);
       artCol.append(thumbImg, nameEl);
 
       const joined = document.createElement("div");
       joined.className = "final-mini-joined";
       const gHalf = document.createElement("div");
-      gHalf.style.backgroundColor = item.guessHex;
+      if (item.guessHex) {
+        gHalf.style.backgroundColor = item.guessHex;
+      } else {
+        gHalf.className = "final-mini-unselected";
+      }
       const tHalf = document.createElement("div");
       tHalf.style.backgroundColor = item.targetHex;
       joined.append(gHalf, tHalf);
@@ -1141,11 +1059,18 @@
     }
 
     normalRankingAutoWrap.classList.remove("hidden");
-    if (record.totalScore > weekReg.score) {
+    const isBetter = Ranking.isBetterRecord(
+      record.totalScore,
+      clearTime,
+      weekReg.score,
+      weekReg.clearTime
+    );
+    if (isBetter) {
       normalRankingAutoText.textContent = "今週の世界ランキングを更新中...";
       const res = await Ranking.autoUpdateWeeklyRankingIfHigher({
         mode: "normal",
         score: record.totalScore,
+        clearTime,
         title: record.rankTitle,
       });
       if (res.locked || res.reason === "week_locked") {
@@ -1159,9 +1084,11 @@
           "通信エラーのため記録更新を送信できませんでした。";
       }
     } else {
+      const regTime =
+        typeof weekReg.clearTime === "number" ? ` · ${weekReg.clearTime}s` : "";
       normalRankingAutoText.textContent = `今週の世界ランキング登録済み（登録名：${
         weekReg.name
-      } ／ 最高 ${Number(weekReg.score || 0).toLocaleString()} pt）`;
+      } ／ 最高 ${Number(weekReg.score || 0).toLocaleString()} pt${regTime}）`;
     }
   }
 
@@ -1170,23 +1097,37 @@
     const rounds = state.history.map((item) => ({
       id: item.id,
       title: item.title,
+      titleKana: item.titleKana,
+      titleRuby: item.titleRuby,
       artist: item.artist,
+      artistKana: item.artistKana,
+      artistRuby: item.artistRuby,
       localUrl: item.localUrl,
       ar: item.ar,
       pin: item.pin ? { x: item.pin.x, y: item.pin.y } : null,
-      guessRgb: { ...item.guessRgb },
+      guessRgb: item.guessRgb ? { ...item.guessRgb } : null,
       targetRgb: { ...item.targetRgb },
       guessHex: item.guessHex,
       targetHex: item.targetHex,
-      stepDiff: item.stepDiff,
-      baseScore: item.baseScore,
-      speedBonus: item.speedBonus,
       elapsedSec: item.elapsedSec,
+      rawElapsedSec: item.rawElapsedSec,
+      isUnselectedTimeout: Boolean(item.isUnselectedTimeout),
+      isExact: Boolean(item.isExact),
+      isPerfect: Boolean(item.isPerfect),
       score: item.score,
     }));
+    const totalRawSec = rounds.reduce(
+      (sum, r) => sum + (Number(r.rawElapsedSec ?? r.elapsedSec) || 0),
+      0
+    );
+    const clearTime = Math.min(
+      TOTAL_ROUNDS * TIME_LIMIT_SEC,
+      Math.max(0, Math.ceil(totalRawSec))
+    );
     const gameEntry = {
       playedAt: Date.now(),
       totalScore: state.totalScore,
+      clearTime,
       rankTitle: rank.title,
       rounds,
     };
@@ -1196,16 +1137,15 @@
 
   // --- ゲーム開始 ---
   function startNewNormalGame() {
+    stopRoundTimer();
     state.mode = "normal";
     state.roundIndex = 0;
     state.totalScore = 0;
     state.history = [];
-    state.usedHues = [];
     state.latestRecord = null;
-    const { deck, shuffledPool } = createRandomDeck();
-    state.deck = deck;
-    state.shuffledPool = shuffledPool;
-    state.nextFallbackIdx = TOTAL_ROUNDS;
+    const session = createGameSession();
+    state.roundsPlan = session.rounds;
+    state.deck = session.rounds.map((r) => r.painting);
     startRound();
   }
 
@@ -1221,39 +1161,19 @@
 
   function resolveHistoryRound(rawRound) {
     const p = PAINTING_BY_ID.get(rawRound.id);
-    const guessRgb = normalizeRgb(rawRound.guessRgb, rawRound.guessHex);
+    const isUnselectedTimeout =
+      Boolean(rawRound.isUnselectedTimeout) || !rawRound.guessHex;
+    const guessRgb = isUnselectedTimeout
+      ? null
+      : normalizeRgb(rawRound.guessRgb, rawRound.guessHex);
     const targetRgb = normalizeRgb(rawRound.targetRgb, rawRound.targetHex);
-    const guessHex = rawRound.guessHex || rgbToHex(guessRgb);
+    const guessHex = isUnselectedTimeout
+      ? null
+      : rawRound.guessHex || rgbToHex(guessRgb);
     const targetHex = rawRound.targetHex || rgbToHex(targetRgb);
     const score =
       typeof rawRound.score === "number" && Number.isFinite(rawRound.score)
         ? Math.round(rawRound.score)
-        : 500;
-    const stepDiff =
-      typeof rawRound.stepDiff === "number" && Number.isFinite(rawRound.stepDiff)
-        ? Math.round(rawRound.stepDiff)
-        : Math.max(
-            0,
-            Math.min(
-              8,
-              Math.round(
-                (NORMAL_BASE_MAX - Math.min(NORMAL_BASE_MAX, score)) / 500
-              )
-            )
-          );
-    const baseScore =
-      typeof rawRound.baseScore === "number" && Number.isFinite(rawRound.baseScore)
-        ? Math.round(rawRound.baseScore)
-        : Math.max(500, NORMAL_BASE_MAX - stepDiff * 500);
-    const speedBonus =
-      typeof rawRound.speedBonus === "number" &&
-      Number.isFinite(rawRound.speedBonus)
-        ? Math.max(0, Math.round(rawRound.speedBonus))
-        : Math.max(0, score - baseScore);
-    const elapsedSec =
-      typeof rawRound.elapsedSec === "number" &&
-      Number.isFinite(rawRound.elapsedSec)
-        ? Math.max(0, Math.round(rawRound.elapsedSec * 10) / 10)
         : 0;
     const pin =
       rawRound.pin &&
@@ -1267,7 +1187,11 @@
     return {
       id: rawRound.id || "",
       title: rawRound.title || (p && p.title) || "---",
+      titleKana: rawRound.titleKana || (p && p.titleKana) || "",
+      titleRuby: rawRound.titleRuby || (p && p.titleRuby) || null,
       artist: rawRound.artist || (p && p.artist) || "---",
+      artistKana: rawRound.artistKana || (p && p.artistKana) || "",
+      artistRuby: rawRound.artistRuby || (p && p.artistRuby) || null,
       thumbUrl: resolvePaintingThumbUrl(rawRound),
       ar:
         typeof rawRound.ar === "number" && rawRound.ar > 0
@@ -1278,11 +1202,8 @@
       targetRgb,
       guessHex,
       targetHex,
-      stepDiff,
-      baseScore,
-      speedBonus,
-      elapsedSec,
       score,
+      isUnselectedTimeout,
     };
   }
 
@@ -1334,24 +1255,27 @@
       historyLoupeMarker.classList.add("hidden");
     }
 
-    historyDetailTitle.textContent = detail.title;
-    historyDetailArtist.textContent = detail.artist;
+    renderPaintingTitleRuby(historyDetailTitle, detail);
+    renderPaintingArtistRuby(historyDetailArtist, detail);
 
     historyDetailScore.textContent = detail.score.toLocaleString();
     historyDetailPerfect.classList.toggle(
       "hidden",
       detail.score !== MAX_ROUND_SCORE
     );
-    applyBreakdownPills(historyPillBaseScore, historyPillSpeedBonus, {
-      baseScore: detail.baseScore,
-      speedBonus: detail.speedBonus,
-      elapsedSec: detail.elapsedSec,
-      stepDiff: detail.stepDiff,
-    });
+    if (historyDetailTimeup) {
+      historyDetailTimeup.classList.toggle("hidden", !detail.isUnselectedTimeout);
+    }
 
-    historyChipGuess.style.backgroundColor = rgbStr(detail.guessRgb);
-    historyChipGuess.style.color = getContrastTextColor(detail.guessRgb);
-    historyChipGuessVal.textContent = detail.guessHex;
+    if (detail.guessRgb) {
+      historyChipGuess.style.backgroundColor = rgbStr(detail.guessRgb);
+      historyChipGuess.style.color = getContrastTextColor(detail.guessRgb);
+      historyChipGuessVal.textContent = detail.guessHex;
+    } else {
+      historyChipGuess.style.backgroundColor = "#e2e8f0";
+      historyChipGuess.style.color = "#475569";
+      historyChipGuessVal.textContent = "未選択";
+    }
 
     historyChipTarget.style.backgroundColor = rgbStr(detail.targetRgb);
     historyChipTarget.style.color = getContrastTextColor(detail.targetRgb);
@@ -1386,9 +1310,11 @@
       const rankPill = document.createElement("span");
       rankPill.className = "history-rank-pill";
       rankPill.textContent = game.rankTitle || "---";
+      const timeSuffix =
+        typeof game.clearTime === "number" ? ` · ${game.clearTime}s` : "";
       const totalEl = document.createElement("span");
       totalEl.className = "history-total";
-      totalEl.textContent = `${Number(game.totalScore || 0).toLocaleString()} pt`;
+      totalEl.textContent = `${Number(game.totalScore || 0).toLocaleString()} pt${timeSuffix}`;
       right.append(rankPill, totalEl);
 
       head.append(dateEl, right);
@@ -1413,12 +1339,16 @@
 
         const nameEl = document.createElement("span");
         nameEl.className = "history-artwork-name";
-        nameEl.textContent = resolved.title;
+        renderPaintingTitleRuby(nameEl, resolved);
 
         const joined = document.createElement("div");
         joined.className = "history-mini-joined";
         const gHalf = document.createElement("div");
-        gHalf.style.backgroundColor = resolved.guessHex;
+        if (resolved.guessHex) {
+          gHalf.style.backgroundColor = resolved.guessHex;
+        } else {
+          gHalf.className = "final-mini-unselected";
+        }
         const tHalf = document.createElement("div");
         tHalf.style.backgroundColor = resolved.targetHex;
         joined.append(gHalf, tHalf);
@@ -1522,10 +1452,14 @@
         userCol.appendChild(titleEl);
       }
 
+      const timeStr =
+        typeof entry.clearTime === "number" && Number.isFinite(entry.clearTime)
+          ? ` · ${Math.max(0, Math.round(entry.clearTime))}s`
+          : "";
       const scoreEl = document.createElement("span");
       scoreEl.className = "ranking-user-score";
       const intScore = Math.round(Number(entry.score) || 0);
-      scoreEl.textContent = `${intScore.toLocaleString()} pt`;
+      scoreEl.textContent = `${intScore.toLocaleString()} pt${timeStr}`;
 
       row.append(posEl, userCol, scoreEl);
       rankingList.appendChild(row);
@@ -1608,7 +1542,8 @@
       mode: "normal",
       name: safeName,
       score: state.latestRecord.totalScore,
-      title: state.latestRecord.rankTitle || "",
+      clearTime: formatClearTimeSec(state.latestRecord.clearTime),
+      title: state.latestRecord.rankTitle || "特級Iro-Guesser",
     });
 
     if (res.locked || res.reason === "week_locked") {
@@ -1639,18 +1574,20 @@
   // テスト用ヘルパー公開
   Object.assign(window.IroGuesserPaintings, {
     ENABLE_DUNGEON_MODE,
+    TIME_LIMIT_SEC,
     MAX_ROUND_SCORE,
     MAX_TOTAL_SCORE,
     NORMAL_RANK_QUALIFY_SCORE,
-    RECENT_PAINTINGS_MAX,
-    createRandomDeck,
-    calculateNormalRoundScore,
+    RECENT_MAX_BY_DIFF,
+    VALID_POOL,
+    createGameSession,
+    calculatePaintingRoundScore,
     buildShareText,
     getRankInfo,
     loadHistoryStore,
     recordCompletedGame,
-    loadRecentPaintingIds,
-    saveRecentPaintingIds,
+    loadRecentByDiff,
+    saveRecentByDiff,
     recordRecentPaintingId,
     renderFinalScreen,
     finishGame,
@@ -1660,7 +1597,8 @@
     openHistoryRoundDetail,
     showHistoryListView,
     openRankingModal,
-    renderHue16Ring,
+    renderTimerUi,
+    renderRuby,
     fitCanvasSize,
     startRound,
     getCurrentState: () => state,
