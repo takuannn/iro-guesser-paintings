@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Iro-Guesser -名画編-</title>
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
   <div class="app-shell">
@@ -67,7 +67,7 @@
           </div>
         </div>
 
-        <!-- 選択色プレビュー / 答え合わせ密着比較 -->
+        <!-- 選択色プレビュー / 答え合わせ密着比較 ＋ 色相環比較 -->
         <div id="preview-guess" class="preview-guess-wrap">
           <div id="preview-bar" class="preview-bar">
             <span class="preview-bar-label">選択中の色</span>
@@ -85,6 +85,7 @@
                   <span id="badge-timeup" class="badge-timeup hidden">TIME UP</span>
                 </div>
               </div>
+              <span id="reveal-step-pill" class="score-pill"></span>
             </div>
             <div class="compare-joined">
               <div id="chip-guess" class="compare-half">
@@ -97,9 +98,10 @@
               </div>
             </div>
           </div>
+          <div id="reveal-ring-wrap" class="reveal-ring-wrap" aria-label="色相環比較"></div>
         </div>
 
-        <!-- 色相均等16分割ランダムパレット（4×4） -->
+        <!-- 色相均等16分割パレット（4×4） -->
         <div id="palette-grid" class="palette-grid" role="radiogroup" aria-label="16色パレット"></div>
 
         <!-- 決定 / 次へボタン -->
@@ -212,25 +214,31 @@
             <span id="history-detail-artist" class="reveal-tag">---</span>
           </div>
         </div>
-        <div class="reveal-score-row">
-          <div id="history-detail-normal-wrap" class="reveal-score-left">
-            <div class="reveal-score-top">
-              <span id="history-detail-score" class="round-score-num">0</span>
-              <span class="round-score-unit">pt</span>
-              <span id="history-detail-perfect" class="badge-perfect is-gold hidden">PERFECT!</span>
-              <span id="history-detail-timeup" class="badge-timeup hidden">TIME UP</span>
+        <div class="preview-reveal-wrap">
+          <div class="reveal-info-col">
+            <div class="reveal-score-row">
+              <div id="history-detail-normal-wrap" class="reveal-score-left">
+                <div class="reveal-score-top">
+                  <span id="history-detail-score" class="round-score-num">0</span>
+                  <span class="round-score-unit">pt</span>
+                  <span id="history-detail-perfect" class="badge-perfect is-gold hidden">PERFECT!</span>
+                  <span id="history-detail-timeup" class="badge-timeup hidden">TIME UP</span>
+                </div>
+              </div>
+              <span id="history-detail-step-pill" class="score-pill"></span>
+            </div>
+            <div class="compare-joined">
+              <div id="history-chip-guess" class="compare-half">
+                <span class="compare-role">あなたの色</span>
+                <span id="history-chip-guess-val" class="compare-code"></span>
+              </div>
+              <div id="history-chip-target" class="compare-half">
+                <span class="compare-role">正解の色</span>
+                <span id="history-chip-target-val" class="compare-code"></span>
+              </div>
             </div>
           </div>
-        </div>
-        <div class="compare-joined">
-          <div id="history-chip-guess" class="compare-half">
-            <span class="compare-role">あなたの色</span>
-            <span id="history-chip-guess-val" class="compare-code"></span>
-          </div>
-          <div id="history-chip-target" class="compare-half">
-            <span class="compare-role">正解の色</span>
-            <span id="history-chip-target-val" class="compare-code"></span>
-          </div>
+          <div id="history-ring-wrap" class="reveal-ring-wrap" aria-label="色相環比較"></div>
         </div>
       </div>
     </div>
@@ -253,9 +261,9 @@
     </div>
   </div>
 
-  <script src="paintings.js?v=10"></script>
-  <script src="firebase-config.js?v=10"></script>
-  <script src="ranking.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="paintings.js?v=11"></script>
+  <script src="firebase-config.js?v=11"></script>
+  <script src="ranking.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

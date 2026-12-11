@@ -6,6 +6,8 @@
 
   const TOTAL_ROUNDS = 3;
   const TIME_LIMIT_SEC = 30.0;
+  const HUE_DIVISIONS = 16;
+  const STEP_PENALTY = 500;
   const MAX_ROUND_SCORE = 5000;
   const MAX_TOTAL_SCORE = TOTAL_ROUNDS * MAX_ROUND_SCORE;
   const NORMAL_RANK_QUALIFY_SCORE = 13000;
@@ -29,7 +31,6 @@
     DIFFICULTY_ORDER,
     loadPaintingImage,
     rgbToOklab,
-    oklabDeltaE,
     shuffleFisherYates,
     getUniquePaintingPool,
     createPaintingGameSession,
@@ -72,6 +73,8 @@
   const roundScoreNum = document.getElementById("round-score-num");
   const badgePerfect = document.getElementById("badge-perfect");
   const badgeTimeup = document.getElementById("badge-timeup");
+  const revealStepPill = document.getElementById("reveal-step-pill");
+  const revealRingWrap = document.getElementById("reveal-ring-wrap");
   const chipGuess = document.getElementById("chip-guess");
   const chipGuessVal = document.getElementById("chip-guess-val");
   const chipTarget = document.getElementById("chip-target");
@@ -115,6 +118,8 @@
   const historyDetailScore = document.getElementById("history-detail-score");
   const historyDetailPerfect = document.getElementById("history-detail-perfect");
   const historyDetailTimeup = document.getElementById("history-detail-timeup");
+  const historyDetailStepPill = document.getElementById("history-detail-step-pill");
+  const historyRingWrap = document.getElementById("history-ring-wrap");
   const historyChipGuess = document.getElementById("history-chip-guess");
   const historyChipGuessVal = document.getElementById("history-chip-guess-val");
   const historyChipTarget = document.getElementById("history-chip-target");
@@ -138,6 +143,7 @@
     totalScore: 0,
     history: [],
     paletteItems: [],
+    ringColors: [], // step 0..15 の順のHEX配列（色相環描画用）
     selectedPaletteIndex: null,
     currentPaintingData: null,
     roundStartTime: 0,
@@ -345,7 +351,7 @@
     }
   }
 
-  // --- 色計算・採点ユーティリティ（色評価のみ 5,000点満点） ---
+  // --- 色計算・OKLCH色相16分割・純粋色相採点 ---
   function rgbStr(rgb) {
     return `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
   }
@@ -399,7 +405,125 @@
     return L >= 0.68 ? "#0f172a" : "#ffffff";
   }
 
-  function calculatePaintingRoundScore(targetRgb, chosenItem, elapsedSec = 0) {
+  // OKLab → Linear sRGB 変換（色域チェック用）
+  function oklabToLinearSrgb(L, a, b) {
+    const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+    const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+    const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+
+    const l = l_ * l_ * l_;
+    const m = m_ * m_ * m_;
+    const s = s_ * s_ * s_;
+
+    return {
+      r: +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+      g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+      b: -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    };
+  }
+
+  function isLinearInSrgbGamut(lin, eps = 1e-4) {
+    return (
+      lin.r >= -eps &&
+      lin.r <= 1 + eps &&
+      lin.g >= -eps &&
+      lin.g <= 1 + eps &&
+      lin.b >= -eps &&
+      lin.b <= 1 + eps
+    );
+  }
+
+  function linearChannelToSrgbByte(v) {
+    const clamped = Math.max(0, Math.min(1, v));
+    const s =
+      clamped <= 0.0031308
+        ? 12.92 * clamped
+        : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+    return Math.min(255, Math.max(0, Math.round(s * 255)));
+  }
+
+  // 明度L・色相角hRadを固定し、sRGB色域外の場合は彩度Cのみ二分探索で丸めてRGBへ変換
+  function oklchToGamutSafeRgb(L, targetC, hRad) {
+    const cosH = Math.cos(hRad);
+    const sinH = Math.sin(hRad);
+
+    const directLin = oklabToLinearSrgb(L, targetC * cosH, targetC * sinH);
+    if (isLinearInSrgbGamut(directLin)) {
+      return {
+        r: linearChannelToSrgbByte(directLin.r),
+        g: linearChannelToSrgbByte(directLin.g),
+        b: linearChannelToSrgbByte(directLin.b),
+      };
+    }
+
+    let lo = 0;
+    let hi = Math.max(0, targetC);
+    for (let iter = 0; iter < 18; iter++) {
+      const mid = (lo + hi) * 0.5;
+      const lin = oklabToLinearSrgb(L, mid * cosH, mid * sinH);
+      if (isLinearInSrgbGamut(lin)) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+
+    const safeLin = oklabToLinearSrgb(L, lo * cosH, lo * sinH);
+    return {
+      r: linearChannelToSrgbByte(safeLin.r),
+      g: linearChannelToSrgbByte(safeLin.g),
+      b: linearChannelToSrgbByte(safeLin.b),
+    };
+  }
+
+  // 正解RGBを基準に OKLCH 色相均等16分割（22.5°刻み）のパレットを生成
+  function buildHueSplitPalette(targetRgb, rng = Math.random) {
+    const lab = rgbToOklab(targetRgb.r, targetRgb.g, targetRgb.b);
+    const baseC = Math.hypot(lab.a, lab.b);
+    const baseH = Math.atan2(lab.b, lab.a);
+    const effectiveC = Math.max(baseC, 0.065);
+
+    const orderedSteps = [];
+    for (let k = 0; k < HUE_DIVISIONS; k++) {
+      if (k === 0) {
+        const rgb = {
+          r: Math.min(255, Math.max(0, Math.round(targetRgb.r))),
+          g: Math.min(255, Math.max(0, Math.round(targetRgb.g))),
+          b: Math.min(255, Math.max(0, Math.round(targetRgb.b))),
+        };
+        orderedSteps.push({
+          hueStep: 0,
+          isAnswer: true,
+          rgb,
+          hex: rgbToHex(rgb),
+        });
+      } else {
+        const hRad = baseH + (k * 2 * Math.PI) / HUE_DIVISIONS;
+        const rgb = oklchToGamutSafeRgb(lab.L, effectiveC, hRad);
+        orderedSteps.push({
+          hueStep: k,
+          isAnswer: false,
+          rgb,
+          hex: rgbToHex(rgb),
+        });
+      }
+    }
+
+    const ringColors = orderedSteps.map((item) => item.hex);
+    const shuffled = shuffleFisherYates(orderedSteps, rng);
+    return {
+      paletteItems: shuffled,
+      ringColors,
+    };
+  }
+
+  function getHueStepDiff(hueStep) {
+    const k = ((Number(hueStep) || 0) % HUE_DIVISIONS + HUE_DIVISIONS) % HUE_DIVISIONS;
+    return Math.min(k, HUE_DIVISIONS - k);
+  }
+
+  // 純粋な色相一致度のみで採点（5,000点満点・1ステップズレで -500pt）
+  function calculatePaintingRoundScore(_targetRgb, chosenItem, elapsedSec = 0) {
     const rawSec = Math.min(
       TIME_LIMIT_SEC,
       Math.max(0, Number(elapsedSec) || 0)
@@ -407,32 +531,216 @@
     if (!chosenItem) {
       return {
         score: 0,
+        hueStep: null,
+        stepDiff: null,
         elapsedSec: TIME_LIMIT_SEC,
         rawElapsedSec: TIME_LIMIT_SEC,
         isExact: false,
         isPerfect: false,
         isUnselectedTimeout: true,
-        deltaE: 1,
       };
     }
 
-    const isExact = Boolean(chosenItem.isAnswer);
-    const deltaE = isExact ? 0 : oklabDeltaE(targetRgb, chosenItem.rgb);
-    let score = MAX_ROUND_SCORE;
-    if (!isExact) {
-      const norm = Math.min(1, deltaE / 0.38);
-      score = Math.round(500 + 3900 * Math.pow(1 - norm, 1.25));
-    }
+    const hueStep =
+      typeof chosenItem.hueStep === "number" && Number.isFinite(chosenItem.hueStep)
+        ? ((Math.round(chosenItem.hueStep) % HUE_DIVISIONS) + HUE_DIVISIONS) % HUE_DIVISIONS
+        : chosenItem.isAnswer
+          ? 0
+          : 8;
+    const stepDiff = getHueStepDiff(hueStep);
+    const score = Math.max(0, MAX_ROUND_SCORE - stepDiff * STEP_PENALTY);
+    const isExact = stepDiff === 0;
 
     return {
       score,
+      hueStep,
+      stepDiff,
       elapsedSec: rawSec,
       rawElapsedSec: rawSec,
       isExact,
       isPerfect: isExact && score === MAX_ROUND_SCORE,
       isUnselectedTimeout: false,
-      deltaE,
     };
+  }
+
+  function formatStepDiffLabel(stepDiff, isUnselectedTimeout) {
+    if (isUnselectedTimeout || typeof stepDiff !== "number") {
+      return "時間切れ";
+    }
+    if (stepDiff === 0) {
+      return "色相一致 ±0";
+    }
+    const deg = (stepDiff * 22.5).toFixed(stepDiff % 2 === 0 ? 0 : 1);
+    return `ズレ ${stepDiff}（${deg}°）`;
+  }
+
+  // --- 色相環比較 SVG 描画（真上 = 正解 step 0、22.5°刻み16分割） ---
+  function polarToCartesian(cx, cy, r, angleDeg) {
+    const rad = (angleDeg * Math.PI) / 180;
+    return {
+      x: cx + r * Math.cos(rad),
+      y: cy + r * Math.sin(rad),
+    };
+  }
+
+  function describeRingWedge(cx, cy, rInner, rOuter, startAngleDeg, endAngleDeg) {
+    const p1 = polarToCartesian(cx, cy, rOuter, startAngleDeg);
+    const p2 = polarToCartesian(cx, cy, rOuter, endAngleDeg);
+    const p3 = polarToCartesian(cx, cy, rInner, endAngleDeg);
+    const p4 = polarToCartesian(cx, cy, rInner, startAngleDeg);
+    return [
+      `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
+      `A ${rOuter} ${rOuter} 0 0 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
+      `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}`,
+      `A ${rInner} ${rInner} 0 0 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}`,
+      "Z",
+    ].join(" ");
+  }
+
+  function renderHueRingSvg(container, { ringColors, guessHueStep, isUnselected }) {
+    if (!container) return;
+    container.innerHTML = "";
+
+    const colors =
+      Array.isArray(ringColors) && ringColors.length === HUE_DIVISIONS
+        ? ringColors
+        : Array.from({ length: HUE_DIVISIONS }, (_, k) => `hsl(${k * 22.5}, 70%, 52%)`);
+
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 68 68");
+    svg.setAttribute("class", "hue-ring-svg");
+    svg.setAttribute("aria-hidden", "true");
+
+    const cx = 34;
+    const cy = 34;
+    const rOuter = 29.5;
+    const rInner = 17.5;
+    const sliceDeg = 360 / HUE_DIVISIONS; // 22.5°
+
+    const hasGuess =
+      !isUnselected &&
+      typeof guessHueStep === "number" &&
+      Number.isFinite(guessHueStep);
+    const normGuess = hasGuess
+      ? ((Math.round(guessHueStep) % HUE_DIVISIONS) + HUE_DIVISIONS) % HUE_DIVISIONS
+      : null;
+    const stepDiff = hasGuess ? getHueStepDiff(normGuess) : null;
+
+    // 1. 16個の扇形セグメント描画（step 0 を真上 -90° に配置）
+    for (let k = 0; k < HUE_DIVISIONS; k++) {
+      const centerDeg = -90 + k * sliceDeg;
+      const startDeg = centerDeg - sliceDeg / 2 + 0.5;
+      const endDeg = centerDeg + sliceDeg / 2 - 0.5;
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", describeRingWedge(cx, cy, rInner, rOuter, startDeg, endDeg));
+      path.setAttribute("fill", colors[k] || "#94a3b8");
+
+      const isTarget = k === 0;
+      const isChosen = hasGuess && k === normGuess;
+      if (isTarget || isChosen) {
+        path.setAttribute("fill-opacity", "1");
+      } else {
+        path.setAttribute("fill-opacity", "0.78");
+      }
+      path.setAttribute("stroke", "#ffffff");
+      path.setAttribute("stroke-width", "0.6");
+      svg.appendChild(path);
+    }
+
+    // 2. 不正解で選択した場合、正解(真上)から選択位置への最短経路インジケータ弧を描画
+    if (hasGuess && stepDiff > 0) {
+      const dir = normGuess <= HUE_DIVISIONS / 2 ? 1 : -1;
+      const arcR = 14.2;
+      const a0 = -90;
+      const a1 = -90 + dir * stepDiff * sliceDeg;
+      const startPt = polarToCartesian(cx, cy, arcR, a0);
+      const endPt = polarToCartesian(cx, cy, arcR, a1);
+      const sweepFlag = dir === 1 ? 1 : 0;
+
+      const arcPath = document.createElementNS(ns, "path");
+      arcPath.setAttribute(
+        "d",
+        `M ${startPt.x.toFixed(2)} ${startPt.y.toFixed(2)} A ${arcR} ${arcR} 0 0 ${sweepFlag} ${endPt.x.toFixed(2)} ${endPt.y.toFixed(2)}`
+      );
+      arcPath.setAttribute("fill", "none");
+      arcPath.setAttribute("stroke", "#2563eb");
+      arcPath.setAttribute("stroke-width", "2.2");
+      arcPath.setAttribute("stroke-linecap", "round");
+      svg.appendChild(arcPath);
+    }
+
+    // 3. 選択位置（不正解時）の枠ハイライト
+    if (hasGuess && normGuess !== 0) {
+      const centerDeg = -90 + normGuess * sliceDeg;
+      const startDeg = centerDeg - sliceDeg / 2 + 0.3;
+      const endDeg = centerDeg + sliceDeg / 2 - 0.3;
+      const guessOutline = document.createElementNS(ns, "path");
+      guessOutline.setAttribute(
+        "d",
+        describeRingWedge(cx, cy, rInner - 0.5, rOuter + 0.5, startDeg, endDeg)
+      );
+      guessOutline.setAttribute("fill", "none");
+      guessOutline.setAttribute("stroke", "#0f172a");
+      guessOutline.setAttribute("stroke-width", "2.2");
+      svg.appendChild(guessOutline);
+    }
+
+    // 4. 正解位置（真上 step 0）のゴールド枠ハイライト ＋ 上端三角マーカー
+    {
+      const centerDeg = -90;
+      const startDeg = centerDeg - sliceDeg / 2 + 0.2;
+      const endDeg = centerDeg + sliceDeg / 2 - 0.2;
+      const targetOutline = document.createElementNS(ns, "path");
+      targetOutline.setAttribute(
+        "d",
+        describeRingWedge(cx, cy, rInner - 0.6, rOuter + 0.8, startDeg, endDeg)
+      );
+      targetOutline.setAttribute("fill", "none");
+      targetOutline.setAttribute("stroke", "#FBBC04");
+      targetOutline.setAttribute("stroke-width", "2.4");
+      svg.appendChild(targetOutline);
+
+      const pinTri = document.createElementNS(ns, "polygon");
+      pinTri.setAttribute("points", "34,4.2 31.3,0.4 36.7,0.4");
+      pinTri.setAttribute("fill", "#FBBC04");
+      pinTri.setAttribute("stroke", "#1E293B");
+      pinTri.setAttribute("stroke-width", "0.7");
+      svg.appendChild(pinTri);
+    }
+
+    // 5. 中央のステータスラベル（±0 / ズレ N / --）
+    const centerBg = document.createElementNS(ns, "circle");
+    centerBg.setAttribute("cx", String(cx));
+    centerBg.setAttribute("cy", String(cy));
+    centerBg.setAttribute("r", "12.2");
+    centerBg.setAttribute("fill", "#ffffff");
+    centerBg.setAttribute("stroke", "#e2e8f0");
+    centerBg.setAttribute("stroke-width", "1");
+    svg.appendChild(centerBg);
+
+    const label = document.createElementNS(ns, "text");
+    label.setAttribute("x", String(cx));
+    label.setAttribute("y", String(cy + 3.2));
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("font-family", "inherit");
+    label.setAttribute("font-weight", "800");
+    if (!hasGuess) {
+      label.setAttribute("font-size", "9");
+      label.setAttribute("fill", "#64748b");
+      label.textContent = "--";
+    } else if (stepDiff === 0) {
+      label.setAttribute("font-size", "9.5");
+      label.setAttribute("fill", "#059669");
+      label.textContent = "±0";
+    } else {
+      label.setAttribute("font-size", "7.4");
+      label.setAttribute("fill", "#0f172a");
+      label.textContent = `ズレ${stepDiff}`;
+    }
+    svg.appendChild(label);
+
+    container.appendChild(svg);
   }
 
   function getRankInfo(totalScore) {
@@ -593,6 +901,7 @@
     previewBar.style.backgroundColor = "#e2e8f0";
     if (badgeTimeup) badgeTimeup.classList.add("hidden");
     if (timerWrap) timerWrap.classList.remove("hidden");
+    if (revealRingWrap) revealRingWrap.innerHTML = "";
 
     artworkTitle.textContent = "";
     artworkTitle.classList.add("hidden");
@@ -602,6 +911,7 @@
     stageHint.classList.remove("hidden");
 
     state.paletteItems = [];
+    state.ringColors = [];
     state.selectedPaletteIndex = null;
     state.roundStartTime = 0;
     paletteGrid.innerHTML = "";
@@ -702,12 +1012,9 @@
         throw new Error(`No valid chromatic pin found for ${painting.id}`);
       }
 
-      // ターゲット枠の色を実際に描画ピクセルから平均化した RGB と同期
-      const syncedPalette = roundPlan.paletteItems.map((item) =>
-        item.isAnswer
-          ? { ...item, rgb: { ...pin.rgb }, hex: rgbToHex(pin.rgb) }
-          : item
-      );
+      // OKLCH色相均等16分割（22.5°刻み）パレットを生成
+      const { paletteItems, ringColors } = buildHueSplitPalette(pin.rgb, Math.random);
+
       const ar = natW / natH;
       paintingPinWrap.style.setProperty("--art-ar-num", String(ar));
 
@@ -715,7 +1022,8 @@
       await waitImageReady(paintingImg, loadedImg.src);
       if (token !== state.loadToken) return;
 
-      state.paletteItems = syncedPalette;
+      state.paletteItems = paletteItems;
+      state.ringColors = ringColors;
       state.currentPaintingData = {
         painting,
         pin,
@@ -795,6 +1103,9 @@
       targetRgb,
       guessHex: guessRgb ? rgbToHex(guessRgb) : null,
       targetHex: rgbToHex(targetRgb),
+      hueStep: calc.hueStep,
+      stepDiff: calc.stepDiff,
+      ringColors: [...state.ringColors],
       elapsedSec: calc.elapsedSec,
       rawElapsedSec: calc.rawElapsedSec,
       isExact: calc.isExact,
@@ -831,6 +1142,21 @@
       badgeTimeup.classList.toggle("hidden", !calc.isUnselectedTimeout);
     }
 
+    if (revealStepPill) {
+      revealStepPill.textContent = formatStepDiffLabel(
+        calc.stepDiff,
+        calc.isUnselectedTimeout
+      );
+      revealStepPill.classList.toggle("is-exact", calc.isExact);
+    }
+
+    // 色相環による比較表示
+    renderHueRingSvg(revealRingWrap, {
+      ringColors: state.ringColors,
+      guessHueStep: calc.hueStep,
+      isUnselected: calc.isUnselectedTimeout,
+    });
+
     if (guessRgb) {
       chipGuess.style.backgroundColor = rgbStr(guessRgb);
       chipGuess.style.color = getContrastTextColor(guessRgb);
@@ -862,7 +1188,8 @@
         btn.classList.add("is-wrong-choice");
         const picked = document.createElement("span");
         picked.className = "palette-badge-picked";
-        picked.textContent = "選択";
+        picked.textContent =
+          typeof calc.stepDiff === "number" ? `ズレ${calc.stepDiff}` : "選択";
         btn.appendChild(picked);
       }
     });
@@ -1109,6 +1436,9 @@
       targetRgb: { ...item.targetRgb },
       guessHex: item.guessHex,
       targetHex: item.targetHex,
+      hueStep: item.hueStep,
+      stepDiff: item.stepDiff,
+      ringColors: Array.isArray(item.ringColors) ? [...item.ringColors] : null,
       elapsedSec: item.elapsedSec,
       rawElapsedSec: item.rawElapsedSec,
       isUnselectedTimeout: Boolean(item.isUnselectedTimeout),
@@ -1159,6 +1489,18 @@
     return `${mm}/${dd} ${hh}:${mi}`;
   }
 
+  function estimateHueStepFromRgb(targetRgb, guessRgb) {
+    if (!targetRgb || !guessRgb) return null;
+    const tLab = rgbToOklab(targetRgb.r, targetRgb.g, targetRgb.b);
+    const gLab = rgbToOklab(guessRgb.r, guessRgb.g, guessRgb.b);
+    const tH = Math.atan2(tLab.b, tLab.a);
+    const gH = Math.atan2(gLab.b, gLab.a);
+    let diffRad = gH - tH;
+    while (diffRad < 0) diffRad += 2 * Math.PI;
+    while (diffRad >= 2 * Math.PI) diffRad -= 2 * Math.PI;
+    return Math.round((diffRad / (2 * Math.PI)) * HUE_DIVISIONS) % HUE_DIVISIONS;
+  }
+
   function resolveHistoryRound(rawRound) {
     const p = PAINTING_BY_ID.get(rawRound.id);
     const isUnselectedTimeout =
@@ -1184,6 +1526,25 @@
           ? { x: p.pins[0].x, y: p.pins[0].y }
           : null;
 
+    const ringColors =
+      Array.isArray(rawRound.ringColors) &&
+      rawRound.ringColors.length === HUE_DIVISIONS
+        ? rawRound.ringColors
+        : buildHueSplitPalette(targetRgb).ringColors;
+
+    const hueStep = isUnselectedTimeout
+      ? null
+      : typeof rawRound.hueStep === "number" && Number.isFinite(rawRound.hueStep)
+        ? ((Math.round(rawRound.hueStep) % HUE_DIVISIONS) + HUE_DIVISIONS) % HUE_DIVISIONS
+        : estimateHueStepFromRgb(targetRgb, guessRgb);
+
+    const stepDiff =
+      isUnselectedTimeout || hueStep === null
+        ? null
+        : typeof rawRound.stepDiff === "number" && Number.isFinite(rawRound.stepDiff)
+          ? rawRound.stepDiff
+          : getHueStepDiff(hueStep);
+
     return {
       id: rawRound.id || "",
       title: rawRound.title || (p && p.title) || "---",
@@ -1202,6 +1563,9 @@
       targetRgb,
       guessHex,
       targetHex,
+      hueStep,
+      stepDiff,
+      ringColors,
       score,
       isUnselectedTimeout,
     };
@@ -1266,6 +1630,19 @@
     if (historyDetailTimeup) {
       historyDetailTimeup.classList.toggle("hidden", !detail.isUnselectedTimeout);
     }
+    if (historyDetailStepPill) {
+      historyDetailStepPill.textContent = formatStepDiffLabel(
+        detail.stepDiff,
+        detail.isUnselectedTimeout
+      );
+      historyDetailStepPill.classList.toggle("is-exact", detail.stepDiff === 0);
+    }
+
+    renderHueRingSvg(historyRingWrap, {
+      ringColors: detail.ringColors,
+      guessHueStep: detail.hueStep,
+      isUnselected: detail.isUnselectedTimeout,
+    });
 
     if (detail.guessRgb) {
       historyChipGuess.style.backgroundColor = rgbStr(detail.guessRgb);
@@ -1575,11 +1952,16 @@
   Object.assign(window.IroGuesserPaintings, {
     ENABLE_DUNGEON_MODE,
     TIME_LIMIT_SEC,
+    HUE_DIVISIONS,
+    STEP_PENALTY,
     MAX_ROUND_SCORE,
     MAX_TOTAL_SCORE,
     NORMAL_RANK_QUALIFY_SCORE,
     RECENT_MAX_BY_DIFF,
     VALID_POOL,
+    buildHueSplitPalette,
+    renderHueRingSvg,
+    getHueStepDiff,
     createGameSession,
     calculatePaintingRoundScore,
     buildShareText,
