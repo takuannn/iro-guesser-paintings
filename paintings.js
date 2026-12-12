@@ -3470,147 +3470,80 @@
     return false;
   }
 
+  const TOTAL_ROUNDS = 5;
+  // true: 全50作品からランダム出題 / false: difficulty === "exclude" の2作品を除外
+  const INCLUDE_EXCLUDED = true;
+
   function getUniquePaintingPool(paintings = PAINTINGS) {
     const byId = new Map();
     for (const item of Array.isArray(paintings) ? paintings : []) {
-      if (!item || !item.id || item.difficulty === "exclude") continue;
+      if (!item || !item.id) continue;
+      if (!INCLUDE_EXCLUDED && item.difficulty === "exclude") continue;
       const pid = String(item.id).trim();
-      if (!byId.has(pid)) {
-        byId.set(pid, { ...item, id: pid });
+      if (!byId.has(pid) && Array.isArray(item.pins) && item.pins.length > 0) {
+        const safeDiff = DIFFICULTY_ORDER.includes(item.difficulty)
+          ? item.difficulty
+          : "beginner";
+        byId.set(pid, { ...item, id: pid, difficulty: safeDiff });
       }
     }
     return Array.from(byId.values());
   }
 
-  function pickPaintingByDifficulty(pool, diff, recentIds, rng) {
-    const diffPool = pool.filter((p) => p.difficulty === diff);
-    const validIds = new Set(diffPool.map((p) => p.id));
-    const cleanRecent = [];
+  function collectRecentIds(recentByDiff) {
     const recentSet = new Set();
-    for (const raw of Array.isArray(recentIds) ? recentIds : []) {
-      const pid = String(raw || "").trim();
-      if (validIds.has(pid) && !recentSet.has(pid)) {
-        recentSet.add(pid);
-        cleanRecent.push(pid);
+    if (Array.isArray(recentByDiff)) {
+      for (const raw of recentByDiff) {
+        const pid = String(raw || "").trim();
+        if (pid) recentSet.add(pid);
       }
+      return recentSet;
     }
-    const fresh = shuffleFisherYates(
-      diffPool.filter((p) => !recentSet.has(p.id)),
-      rng
-    );
-    if (fresh.length > 0) return fresh[0];
-    const byId = new Map(diffPool.map((p) => [p.id, p]));
-    const oldest = cleanRecent.slice().reverse().map((id) => byId.get(id)).filter(Boolean);
-    return oldest[0] || diffPool[0] || null;
-  }
-
-  function buildPaintingRoundPalette(targetPainting, targetPin, pool, bannedIds, rng, minOklab = 0.055, enforceHue = true) {
-    for (let attempt = 0; attempt < 30; attempt++) {
-      const picked = [
-        {
-          paintingId: targetPainting.id,
-          hex: targetPin.hex,
-          rgb: { ...targetPin.rgb },
-          lab: rgbToLab(targetPin.rgb.r, targetPin.rgb.g, targetPin.rgb.b),
-          isAnswer: true,
-        },
-      ];
-      const candidates = shuffleFisherYates(
-        pool.filter((p) => p.id !== targetPainting.id && !bannedIds.has(p.id)),
-        rng
-      );
-      for (const cand of candidates) {
-        if (picked.length >= 16) break;
-        const candPins = shuffleFisherYates(cand.pins || [], rng);
-        for (const pin of candPins) {
-          if (!pin || !pin.rgb) continue;
-          if (picked.every((p) => oklabDeltaE(p.rgb, pin.rgb) >= minOklab)) {
-            picked.push({
-              paintingId: cand.id,
-              hex: pin.hex,
-              rgb: { ...pin.rgb },
-              lab: rgbToLab(pin.rgb.r, pin.rgb.g, pin.rgb.b),
-              isAnswer: false,
-            });
-            break;
-          }
+    if (recentByDiff && typeof recentByDiff === "object") {
+      for (const arr of Object.values(recentByDiff)) {
+        if (!Array.isArray(arr)) continue;
+        for (const raw of arr) {
+          const pid = String(raw || "").trim();
+          if (pid) recentSet.add(pid);
         }
       }
-      if (picked.length < 16) continue;
-      if (enforceHue && isHueConcentrated(picked.map((p) => p.lab))) continue;
-      return shuffleFisherYates(picked, rng);
     }
-    return null;
+    return recentSet;
   }
 
   function createPaintingGameSession(options = {}) {
     const rng = typeof options.rng === "function" ? options.rng : Math.random;
     const pool = getUniquePaintingPool(options.pool || PAINTINGS);
-    const recentByDiff = options.recentByDiff || {};
+    const recentSet = collectRecentIds(options.recentByDiff);
 
-    for (let gameTry = 0; gameTry < 40; gameTry++) {
-      const targets = DIFFICULTY_ORDER.map((diff) =>
-        pickPaintingByDifficulty(pool, diff, recentByDiff[diff], rng)
-      );
-      if (targets.some((p) => !p)) break;
-
-      const targetPins = targets.map((p) => {
-        const pins = Array.isArray(p.pins) ? p.pins : [];
-        return pins[Math.floor(rng() * pins.length)];
-      });
-      if (targetPins.some((pin) => !pin || !pin.rgb)) continue;
-
-      const usedIds = new Set(targets.map((p) => p.id));
-      const rounds = [];
-      let failed = false;
-
-      for (let i = 0; i < targets.length; i++) {
-        const pal = buildPaintingRoundPalette(
-          targets[i],
-          targetPins[i],
-          pool,
-          usedIds,
-          rng,
-          0.055,
-          true
-        );
-        if (!pal) {
-          failed = true;
-          break;
-        }
-        for (const item of pal) usedIds.add(item.paintingId);
-        rounds.push({
-          painting: targets[i],
-          presetPin: targetPins[i],
-          paletteItems: pal,
-        });
-      }
-      if (!failed) {
-        return { rounds };
-      }
-    }
-
-    const targets = DIFFICULTY_ORDER.map((diff) =>
-      pickPaintingByDifficulty(pool, diff, recentByDiff[diff], rng)
+    const fresh = shuffleFisherYates(
+      pool.filter((p) => !recentSet.has(p.id)),
+      rng
     );
-    const targetPins = targets.map((p) => p.pins[0]);
-    const targetIds = new Set(targets.map((p) => p.id));
-    const usedIds = new Set(targetIds);
-    const rounds = targets.map((painting, i) => {
-      let pal = buildPaintingRoundPalette(painting, targetPins[i], pool, usedIds, rng, 0.045, true);
-      if (!pal) {
-        pal = buildPaintingRoundPalette(painting, targetPins[i], pool, targetIds, rng, 0.055, true);
+    const recent = shuffleFisherYates(
+      pool.filter((p) => recentSet.has(p.id)),
+      rng
+    );
+    const selected = [...fresh, ...recent].slice(0, TOTAL_ROUNDS);
+
+    // 5問でなるべく色相が被りにくいようにピンを選定
+    const usedHues = [];
+    const rounds = selected.map((painting) => {
+      const pins = Array.isArray(painting.pins) ? painting.pins : [];
+      const freshHuePins = pins.filter((pin) => pin && !usedHues.includes(pin.hue));
+      const candidates = freshHuePins.length > 0 ? freshHuePins : pins;
+      const presetPin =
+        candidates[Math.floor(rng() * candidates.length)] || pins[0] || null;
+      if (presetPin && presetPin.hue) {
+        usedHues.push(presetPin.hue);
       }
-      if (!pal) {
-        pal = buildPaintingRoundPalette(painting, targetPins[i], pool, targetIds, rng, 0.04, false);
-      }
-      for (const item of pal || []) usedIds.add(item.paintingId);
       return {
         painting,
-        presetPin: targetPins[i],
-        paletteItems: pal || [],
+        presetPin,
+        paletteItems: [],
       };
     });
+
     return { rounds };
   }
 

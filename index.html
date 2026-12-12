@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Iro-Guesser -名画編-</title>
-  <link rel="stylesheet" href="style.css?v=12" />
+  <link rel="stylesheet" href="style.css?v=13" />
 </head>
 <body>
   <div class="app-shell">
     <main id="app-card" class="app-card">
-      <!-- ヘッダー：中央揃えタイトル ＋ サブバー（3連進捗ドット・BEST SCORE） -->
+      <!-- ヘッダー：中央揃えタイトル ＋ サブバー（5連進捗ドット・BEST SCORE） -->
       <header class="top-header">
         <h1 class="app-title">
           Iro-Guesser <span class="app-title-sub">-名画編-</span>
@@ -17,6 +17,8 @@
         <div class="sub-bar">
           <div id="hud-progress-dots" class="progress-dots" role="status" aria-label="進行状況">
             <span class="progress-dot is-active"></span>
+            <span class="progress-dot"></span>
+            <span class="progress-dot"></span>
             <span class="progress-dot"></span>
             <span class="progress-dot"></span>
           </div>
@@ -108,7 +110,7 @@
         <button id="btn-action" type="button" class="btn-primary" disabled>色を選択してください</button>
       </section>
 
-      <!-- 最終リザルト画面（国旗編と完全統一フォーマット） -->
+      <!-- 最終リザルト画面（シリーズ共通2段ボタンフォーマット） -->
       <section id="screen-final" class="final-section hidden">
         <div class="final-summary-card">
           <div class="final-meta-row">
@@ -117,7 +119,7 @@
           </div>
           <div class="final-score-line">
             <span id="final-total" class="final-total">0</span>
-            <span class="final-max">/ 15,000 pt</span>
+            <span class="final-max">/ 25,000 pt</span>
             <span id="final-clear-time" class="final-clear-time"></span>
           </div>
           <div class="final-bar-track">
@@ -134,7 +136,7 @@
         <!-- ウィークリー世界ランキング登録枠 -->
         <div id="normal-ranking-qualify-box" class="ranking-qualify-box">
           <div id="normal-ranking-form-wrap" class="ranking-form-wrap hidden">
-            <div class="ranking-qualify-head">🏆 13,000pt到達！世界TOP10に挑戦</div>
+            <div class="ranking-qualify-head">🏆 21,000pt到達！世界TOP10に挑戦</div>
             <div class="ranking-input-row">
               <input
                 id="input-normal-player-name"
@@ -261,9 +263,9 @@
     </div>
   </div>
 
-  <script src="paintings.js?v=12"></script>
-  <script src="firebase-config.js?v=12"></script>
-  <script src="ranking.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="paintings.js?v=13"></script>
+  <script src="firebase-config.js?v=13"></script>
+  <script src="ranking.js?v=13"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

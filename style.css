@@ -1733,3 +1733,64 @@ rt {
     gap: 7px;
   }
 }
+
+/* 5問化リザルト収まり調整 */
+.final-list {
+  gap: 4px;
+}
+
+.final-row {
+  padding: 3.5px 8px;
+}
+
+.final-painting-thumb {
+  width: 26px;
+  height: 18px;
+}
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .final-section {
+    gap: 5px;
+  }
+
+  .final-list {
+    gap: 3px;
+  }
+
+  .final-row {
+    padding: 3px 7px;
+  }
+
+  .final-painting-thumb {
+    width: 24px;
+    height: 16px;
+  }
+
+  .final-mini-joined {
+    height: 18px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .final-list {
+    gap: 3px;
+  }
+
+  .final-row {
+    padding: 2.5px 6px;
+  }
+
+  .final-painting-thumb {
+    width: 22px;
+    height: 15px;
+  }
+
+  .final-artwork-name,
+  .final-row-score {
+    font-size: 0.72rem;
+  }
+
+  .final-mini-joined {
+    height: 16px;
+  }
+}
